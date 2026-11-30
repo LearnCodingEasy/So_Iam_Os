@@ -85,5 +85,13 @@ urlpatterns = [
     path("api/revenue/", include("revenue.api.urls")),
     path("api/sales/", include("sales.api.urls")),
     path("api/finance/", include("personal_finance.api.urls")),
+    path(
+        "api/bookmarks/",
+        include(
+            ("websites_bookmark.api.urls", "websites_bookmark"),
+            namespace="websites_bookmark",
+        ),
+    ),
+
 
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -1,198 +1,345 @@
-.dashboard-page {
-  color: var(--text-color, currentColor);
+.dashboard {
+  min-height: 100vh;
+  padding: 24px 32px;
+  background: #0b0b10;
+  color: #e5e7eb;
+  font-family: Inter, system-ui, sans-serif;
+  box-sizing: border-box;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.greeting h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+.greeting h1 span {
+  color: #a78bfa;
+}
+.greeting p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #6b7280;
+}
+.search {
+  flex: 1;
+  max-width: 480px;
+}
+.search input {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid #262633;
+  background: #14141c;
+  color: #e5e7eb;
+  outline: none;
+}
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #7c3aed;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.card {
+  background: #13131b;
+  border: 1px solid #22222e;
+  border-radius: 14px;
+  padding: 16px;
+  min-height: 170px;
+  box-sizing: border-box;
+}
+.card.wide {
+  grid-column: span 2;
+}
+.card-head {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+}
+.card-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.card-head small {
+  color: #6b7280;
+  font-size: 11px;
+  margin-top: 2px;
+}
 
-  .muted-text {
-    color: var(--text-color-secondary, currentColor);
-    opacity: 0.8;
+/* Calendar */
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+  font-size: 11px;
+}
+.wd {
+  color: #6b7280;
+}
+.day {
+  padding: 4px 0;
+  border-radius: 6px;
+  color: #cbd5e1;
+}
+.day.muted {
+  color: #3f3f4e;
+}
+.day.today {
+  background: #7c3aed;
+  color: #fff;
+}
+
+/* Quote */
+.quote-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 100px;
+}
+.orb {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: radial-gradient(circle at 30% 30%, #c4b5fd, #6d28d9);
+  box-shadow: 0 0 24px #7c3aed66;
+}
+.quote {
+  font-size: 13px;
+  font-style: italic;
+  color: #d1d5db;
+  margin: 0;
+}
+
+/* Vision */
+.vision {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.vision img {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  display: block;
+}
+.vision-caption {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  font-size: 12px;
+  background: #000a;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.vision-nav {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: flex;
+  gap: 4px;
+}
+.vision-nav button,
+.add,
+.task button,
+.inbox-form button {
+  background: #1d1d28;
+  color: #e5e7eb;
+  border: 1px solid #2a2a38;
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+/* Links */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.links a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #1a1a25;
+  color: #e5e7eb;
+  text-decoration: none;
+  font-size: 12px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* Habits */
+.habits {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+.habit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ring {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid #3f3f4e;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+.ring.done {
+  border-color: #a78bfa;
+  background: #7c3aed33;
+  color: #fff;
+}
+
+/* Focus */
+.focus-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.col-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.col-title small {
+  color: #6b7280;
+  font-weight: 400;
+  margin-left: 4px;
+}
+.focus-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.num {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #1d1d28;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.focus-item input,
+.inbox-form input {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #262633;
+  background: #0f0f16;
+  color: #e5e7eb;
+  outline: none;
+}
+.tip {
+  font-size: 11px;
+  color: #6b7280;
+  margin: 12px 0 0;
+}
+
+/* Focus mode */
+.dropzone {
+  height: 110px;
+  border: 1px dashed #3a3a4a;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #6b7280;
+}
+.task {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  background: #1a1a25;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: #e5e7eb;
+}
+
+/* Lists */
+.values,
+.briefing,
+.inbox {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.8;
+}
+.bar-row {
+  display: grid;
+  grid-template-columns: 90px 1fr 40px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.bar {
+  height: 6px;
+  background: #22222e;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bar div {
+  height: 100%;
+  background: linear-gradient(90deg, #7c3aed, #a78bfa);
+}
+.inbox-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
   }
-
-  .secondary-text {
-    color: var(--primary-color, currentColor);
+  .card.wide {
+    grid-column: span 2;
   }
-
-  .link-action {
-    color: var(--primary-color, currentColor);
+}
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: 1fr;
   }
-
-  // Cards & Layout Structures
-  .header-card,
-  .bento-card,
-  .stat-card {
-    border-color: var(--surface-border, rgba(128, 128, 128, 0.2));
+  .card.wide {
+    grid-column: span 1;
   }
-
-  .error-banner {
-    color: var(--red-700, #d32f2f);
-    border-color: var(--red-200, rgba(255, 0, 0, 0.2));
-  }
-
-  .system-badge {
-    color: var(--text-color, currentColor);
-
-    .status-dot {
-      background-color: var(--green-500, #22c55e);
-    }
-  }
-
-  .control-group,
-  .view-toggle {
-    border-color: var(--surface-border, rgba(128, 128, 128, 0.2));
-
-    .timeframe-btn,
-    .view-btn {
-      color: var(--text-color-secondary, currentColor);
-
-      &.active {
-        background-color: var(--primary-color, #4f46e5);
-        color: var(--primary-color-text, #ffffff);
-      }
-
-      &:hover:not(.active) {
-        color: var(--text-color, currentColor);
-        background-color: var(--surface-hover, rgba(128, 128, 128, 0.05));
-      }
-    }
-  }
-
-  .stat-card {
-    .stat-title {
-      color: var(--text-color-secondary, currentColor);
-    }
-
-    .icon-wrapper {
-      background-color: var(--surface-hover, rgba(128, 128, 128, 0.1));
-      color: var(--primary-color, currentColor);
-    }
-
-    .stat-value {
-      color: var(--text-color, currentColor);
-    }
-
-    .stat-footer {
-      color: var(--text-color-secondary, currentColor);
-    }
-  }
-
-  // Bento Specific Items
-  .telemetry-badge {
-    background-color: var(--surface-hover, rgba(128, 128, 128, 0.1));
-    color: var(--primary-color, currentColor);
-  }
-
-  .track-item,
-  .task-item,
-  .knowledge-item {
-    background-color: var(--surface-ground, rgba(128, 128, 128, 0.05));
-
-    &:hover {
-      background-color: var(--surface-hover, rgba(128, 128, 128, 0.1));
-    }
-  }
-
-  .custom-progressbar {
-    background-color: var(--surface-hover, rgba(128, 128, 128, 0.2));
-  }
-
-  .task-checkbox {
-    border: 1px solid var(--surface-border, rgba(128, 128, 128, 0.4));
-
-    &.completed {
-      background-color: var(--primary-color, #4f46e5);
-      color: var(--primary-color-text, #ffffff);
-      border-color: var(--primary-color, #4f46e5);
-    }
-  }
-
-  .card-footer {
-    border-color: var(--surface-border, rgba(128, 128, 128, 0.15));
-    color: var(--text-color-secondary, currentColor);
-  }
-
-  // Habits Matrix
-  .habits-header {
-    border-color: var(--surface-border, rgba(128, 128, 128, 0.15));
-    color: var(--text-color-secondary, currentColor);
-  }
-
-  .habit-row {
-    &:hover {
-      background-color: var(--surface-hover, rgba(128, 128, 128, 0.05));
-    }
-
-    .muted-symbol {
-      color: var(--text-color-secondary, currentColor);
-      opacity: 0.3;
-    }
-
-    .active-symbol {
-      color: var(--primary-color, currentColor);
-    }
-  }
-
-  .badge-count {
-    background-color: var(--surface-hover, rgba(128, 128, 128, 0.1));
-    color: var(--text-color-secondary, currentColor);
-  }
-
-  // SVG Chart Colors (Adaptable via CSS Variables)
-  .chart-svg {
-    .stop-focus-top {
-      stop-color: var(--primary-color, #4f46e5);
-      stop-opacity: 0.28;
-    }
-    .stop-focus-bottom {
-      stop-color: var(--primary-color, #4f46e5);
-      stop-opacity: 0;
-    }
-    .stop-velocity-start {
-      stop-color: var(--green-500, #006c4a);
-    }
-    .stop-velocity-end {
-      stop-color: var(--green-600, #00714e);
-    }
-
-    .grid-line {
-      stroke: var(--surface-border, rgba(128, 128, 128, 0.15));
-    }
-    .baseline-line {
-      stroke: var(--surface-border, rgba(128, 128, 128, 0.3));
-    }
-
-    .focus-path {
-      stroke: var(--primary-color, #4f46e5);
-    }
-
-    .chart-point {
-      stroke: var(--surface-card, #ffffff);
-
-      &.point-primary {
-        fill: var(--primary-color, #4f46e5);
-      }
-      &.point-secondary {
-        fill: var(--green-500, #006c4a);
-      }
-    }
-
-    .chart-label {
-      fill: var(--text-color-secondary, #777587);
-    }
-  }
-
-  // Table Styles
-  .icon-wrapper {
-    background-color: var(--surface-hover, rgba(128, 128, 128, 0.1));
-    color: var(--primary-color, currentColor);
-  }
-
-  :deep(.custom-table) {
-    .col-timestamp {
-      color: var(--text-color-secondary, currentColor);
-    }
-    .col-component {
-      color: var(--primary-color, currentColor);
-    }
-    .col-context {
-      color: var(--text-color, currentColor);
-    }
+  .focus-cols {
+    grid-template-columns: 1fr;
   }
 }

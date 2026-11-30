@@ -20,3 +20,11 @@ git rm -r --cached project_docs
 scripts/
 /scripts/
 git rm -r --cached scripts
+
+AI/
+/AI/
+git rm -r --cached AI
+
+Build/
+/Build/
+git rm -r --cached Build

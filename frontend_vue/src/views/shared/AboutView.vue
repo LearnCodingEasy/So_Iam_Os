@@ -137,7 +137,6 @@ onMounted(() => {
   <div
     class="bg-[#0a0d14] text-slate-200 font-sans antialiased h-screen flex flex-col overflow-hidden select-none"
   >
-    <!-- Top Global Application Bar -->
     <header
       class="h-14 border-b border-brand-border bg-[#0d121f] px-4 flex items-center justify-between z-20 shrink-0"
     >
@@ -162,7 +161,6 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Center Mode Switch -->
       <div
         class="flex items-center gap-1.5 bg-[#0a0d14] border border-brand-border p-1 rounded-lg text-xs"
       >
@@ -184,7 +182,6 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Right Controls -->
       <div class="flex items-center gap-2.5">
         <button
           class="p-1.5 rounded-lg border border-brand-border text-slate-400 hover:text-white hover:bg-brand-surface text-xs flex items-center gap-1 transition-all"
@@ -204,9 +201,7 @@ onMounted(() => {
       </div>
     </header>
 
-    <!-- Main Workspace: Split Screen Layout -->
     <main class="flex-1 flex overflow-hidden">
-      <!-- LEFT SIDE: Dual/Multi-Tab Code Inspector -->
       <section class="w-1/2 flex flex-col border-r border-brand-border bg-[#0a0d14] relative">
         <div
           class="h-11 border-b border-brand-border bg-[#0e1321] px-3 flex items-center justify-between shrink-0"
@@ -274,7 +269,6 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Code Viewer Content -->
         <div
           class="flex-1 overflow-auto p-4 font-mono text-[12.5px] leading-relaxed relative bg-[#0a0d14]"
         >
@@ -284,10 +278,8 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- RIGHT SIDE: Live Browser Preview -->
       <section class="w-1/2 flex flex-col bg-[#0f1422] relative overflow-hidden">
         <div class="flex-1 overflow-y-auto p-5 bg-[#0a0d14] text-slate-100 relative space-y-5">
-          <!-- Toast Notification -->
           <div
             class="transition-all duration-300 fixed top-16 right-8 z-50 bg-indigo-950/90 border border-indigo-500/70 text-indigo-200 px-4 py-2.5 rounded-xl shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs font-mono"
             :class="
@@ -300,7 +292,6 @@ onMounted(() => {
             <span>{{ toastMessage }}</span>
           </div>
 
-          <!-- Header Component Node -->
           <div
             class="component-node bg-[#101728] border border-brand-border rounded-2xl p-5 shadow-lg relative group cursor-pointer"
             :class="{ 'active-inspect': isInspectMode }"

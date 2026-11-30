@@ -1,130 +1,256 @@
-<script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+<template>
+  <div class="dashboard" :class="{ 'sidebar-collapsed': !sidebarOpen }">
+    <header class="topbar">
+      <div class="greeting">
+        <button
+          class="menu-toggle"
+          type="button"
+          @click="toggleSidebar"
+          :aria-label="sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'"
+        >
+          ☰
+        </button>
+        <div>
+          <h1>
+            {{ greeting }}, <span>{{ userName }}</span>
+          </h1>
+          <p>{{ formattedDate }} • {{ formattedTime }}</p>
+        </div>
+      </div>
 
-import { RouterLink } from 'vue-router'
+      <div class="search">
+        <input
+          v-model="query"
+          type="text"
+          placeholder="Search or press Enter for Google..."
+          @keyup.enter="handleSearch"
+        />
+      </div>
+
+      <RouterLink to="/ai" class="ai-pill">✦ AI Assistant</RouterLink>
+
+      <div class="avatar" :title="userEmail">{{ userInitials }}</div>
+    </header>
+
+    <div v-if="error" class="dashboard-error">
+      <div>
+        <strong>Dashboard API Error:</strong>
+        <span>{{ error }}</span>
+      </div>
+      <button type="button" @click="loadDashboard">Try again</button>
+    </div>
+
+    <div v-if="loading" class="loading-banner">Loading dashboard data...</div>
+
+    <main class="grid">
+      <!-- Monthly Grid -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Monthly Grid</h3>
+          <small>{{ monthName }} {{ year }}</small>
+        </div>
+        <div class="calendar">
+          <span v-for="(d, idx) in weekDays" :key="idx" class="wd">{{ d }}</span>
+          <span
+            v-for="(day, i) in calendarDays"
+            :key="i"
+            :class="['day', { muted: !day.current, today: day.isToday }]"
+          >
+            {{ day.num }}
+          </span>
+        </div>
+      </section>
+
+      <!-- Daily Inspiration -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Daily Inspiration</h3>
+          <small>So_Iam_OS</small>
+        </div>
+        <div class="quote-wrap">
+          <div class="orb"></div>
+          <p class="quote">"{{ quote }}"</p>
+        </div>
+      </section>
+
+      <!-- Vision Board -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Vision Board</h3>
+          <small>{{ visionIndex + 1 }} / {{ visions.length }}</small>
+        </div>
+        <div class="vision">
+          <img :src="visions[visionIndex].img" :alt="visions[visionIndex].title" />
+          <div class="vision-caption">{{ visions[visionIndex].title }}</div>
+          <div class="vision-nav">
+            <button type="button" @click="prevVision" aria-label="Previous vision">‹</button>
+            <button type="button" @click="nextVision" aria-label="Next vision">›</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Favorite & System Links -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Quick & Favorite Links</h3>
+          <small>Modules & Tools</small>
+        </div>
+        <div class="links">
+          <RouterLink
+            v-for="mod in moduleLinks"
+            :key="mod.route"
+            :to="mod.route"
+            class="module-link"
+          >
+            <span class="dot" :style="{ background: mod.color }"></span>{{ mod.name }}
+          </RouterLink>
+          <a v-for="l in links" :key="l.name" :href="l.url" target="_blank" rel="noopener">
+            <span class="dot" :style="{ background: l.color }"></span>{{ l.name }}
+          </a>
+          <button type="button" class="add" @click="addLink">+ Add link</button>
+        </div>
+      </section>
+
+      <!-- Habit Streaks -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Habit Streaks</h3>
+          <small>Daily consistency tracker</small>
+        </div>
+        <div class="habits">
+          <div v-for="h in habits" :key="h.id" class="habit" @click="toggleHabit(h)">
+            <div class="ring" :class="{ done: h.doneToday }">{{ h.streak }}</div>
+            <span>{{ h.name }}</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- High-Level Focus -->
+      <section class="card wide">
+        <div class="card-head">
+          <h3>High-Level Focus</h3>
+          <small>Daily / Weekly priorities</small>
+        </div>
+        <div class="focus-cols">
+          <div v-for="col in focusCols" :key="col.key" class="focus-col">
+            <div class="col-title">
+              {{ col.title }} <small>{{ col.sub }}</small>
+            </div>
+            <div v-for="(item, i) in col.items" :key="i" class="focus-item">
+              <span class="num">{{ i + 1 }}</span>
+              <input v-model="item.text" :placeholder="'Priority ' + (i + 1)" />
+            </div>
+          </div>
+        </div>
+        <p class="tip">Tip: Keep it short. Focus on what moves the needle this week.</p>
+      </section>
+
+      <!-- Focus Mode -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Focus Mode</h3>
+          <small>Today's favorites</small>
+        </div>
+        <div class="dropzone" @dragover.prevent @drop="onDrop">
+          <span v-if="!focusTasks.length">Drop tasks or priorities here</span>
+          <div v-for="(t, i) in focusTasks" :key="i" class="task">
+            {{ t }}
+            <button type="button" @click="focusTasks.splice(i, 1)">×</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Core Values -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Core Values</h3>
+          <small>What guides your decisions</small>
+        </div>
+        <ul class="values">
+          <li v-for="v in coreValues" :key="v">{{ v }}</li>
+        </ul>
+      </section>
+
+      <!-- System Radar (Real API Stats) -->
+      <section class="card">
+        <div class="card-head">
+          <h3>System Radar</h3>
+          <small>Live API metrics</small>
+        </div>
+        <div class="radar">
+          <div v-for="r in radar" :key="r.label" class="bar-row">
+            <span>{{ r.label }}</span>
+            <div class="bar"><div :style="{ width: r.value + '%' }"></div></div>
+            <b>{{ r.value }}%</b>
+          </div>
+        </div>
+      </section>
+
+      <!-- Daily Briefing (API Tasks & Knowledge) -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Daily Briefing</h3>
+          <RouterLink to="/tasks" class="mini-link">Tasks →</RouterLink>
+        </div>
+        <ul class="briefing">
+          <li v-for="(b, idx) in briefing" :key="idx">{{ b }}</li>
+        </ul>
+      </section>
+
+      <!-- Inbox (Synced with API Tasks) -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Inbox & Tasks</h3>
+          <small>{{ apiTasks.length }} synced</small>
+        </div>
+        <form class="inbox-form" @submit.prevent="addInbox">
+          <input v-model="newInbox" placeholder="Add a note or task..." />
+          <button type="submit">Add</button>
+        </form>
+        <ul class="inbox">
+          <li
+            v-for="(m, i) in inbox"
+            :key="i"
+            draggable="true"
+            @dragstart="onDragStart($event, m)"
+            title="Drag to Focus Mode"
+          >
+            {{ m }}
+          </li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 import { dashboardService } from '@/services/Core/dashboard'
 
-/*
-|-----------------------------------------------------
-| SIDEBAR
-|-----------------------------------------------------
-*/
+const router = useRouter()
 
+// Sidebar & Layout State
 const sidebarOpen = ref(true)
-
 const toggleSidebar = () => {
   sidebarOpen.value = !sidebarOpen.value
 }
 
-const closeSidebarOnMobile = () => {
-  if (window.innerWidth <= 900) {
-    sidebarOpen.value = false
-  }
-}
-
-/*
-|-----------------------------------------------------
-| NAVIGATION
-|-----------------------------------------------------
-*/
-
-const menuItems = [
-  {
-    name: 'Dashboard',
-    icon: '⌂',
-    route: '/',
-  },
-  {
-    name: 'Projects',
-    icon: '▣',
-    route: '/projects',
-  },
-  {
-    name: 'Tasks',
-    icon: '✓',
-    route: '/tasks',
-  },
-  {
-    name: 'Goals',
-    icon: '◎',
-    route: '/goals',
-  },
-  {
-    name: 'Learning',
-    icon: '◇',
-    route: '/learning',
-  },
-  {
-    name: 'Knowledge',
-    icon: '▤',
-    route: '/knowledge',
-  },
-  {
-    name: 'Memory',
-    icon: '◈',
-    route: '/memory',
-  },
-  {
-    name: 'Social',
-    icon: '♟',
-    route: '/social',
-  },
-  {
-    name: 'Jobs',
-    icon: '✦',
-    route: '/jobs',
-  },
-  {
-    name: 'progress',
-    icon: '✦',
-    route: '/progress',
-  },
-  {
-    name: 'AI Assistant',
-    icon: '✦',
-    route: '/ai',
-  },
-  {
-    name: 'Codex',
-    icon: '✦',
-    route: '/codex',
-  },
-  {
-    name: 'Settings',
-    icon: '⚙',
-    route: '/settings',
-  },
-]
-
-/*
-|-----------------------------------------------------
-| DASHBOARD STATE
-|-----------------------------------------------------
-*/
-
+// API State
 const dashboard = ref(null)
 const loading = ref(true)
 const error = ref(null)
 
-/*
-|-----------------------------------------------------
-| LOAD DASHBOARD
-|-----------------------------------------------------
-*/
-
 const loadDashboard = async () => {
   loading.value = true
   error.value = null
-
   try {
     const data = await dashboardService.get()
-
-    console.log('Dashboard API response:', data)
-
     dashboard.value = data
+    if (Array.isArray(data?.tasks) && data.tasks.length) {
+      inbox.value = data.tasks.map((t) => (typeof t === 'string' ? t : t.title)).filter(Boolean)
+    }
   } catch (err) {
-    console.error('Dashboard API error:', err)
-
     error.value =
       err?.response?.data?.detail ||
       err?.response?.data?.message ||
@@ -135,225 +261,244 @@ const loadDashboard = async () => {
   }
 }
 
-/*
-|-----------------------------------------------------
-| USER
-|-----------------------------------------------------
-*/
-
-const userName = computed(() => {
-  return dashboard.value?.user?.name || 'User'
-})
-
-const userEmail = computed(() => {
-  return dashboard.value?.user?.email || 'Personal Account'
-})
-
+// User & Greeting
+const userName = computed(() => dashboard.value?.user?.name || 'CEO')
+const userEmail = computed(() => dashboard.value?.user?.email || 'Personal Account')
 const userInitials = computed(() => {
   const name = userName.value.trim()
-
-  if (!name) {
-    return 'U'
-  }
-
+  if (!name) return 'U'
   const parts = name.split(/\s+/)
-
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase()
-  }
-
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+  return parts.length === 1
+    ? parts[0].slice(0, 2).toUpperCase()
+    : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 })
-
-/*
-|-----------------------------------------------------
-| GREETING
-|-----------------------------------------------------
-*/
 
 const greeting = computed(() => {
   const hour = new Date().getHours()
-
-  if (hour >= 5 && hour < 12) {
-    return 'Good Morning'
-  }
-
-  if (hour >= 12 && hour < 17) {
-    return 'Good Afternoon'
-  }
-
-  if (hour >= 17 && hour < 22) {
-    return 'Good Evening'
-  }
-
+  if (hour >= 5 && hour < 12) return 'Good Morning'
+  if (hour >= 12 && hour < 17) return 'Good Afternoon'
+  if (hour >= 17 && hour < 22) return 'Good Evening'
   return 'Good Night'
 })
 
-/*
-|-----------------------------------------------------
-| DATE / TIME
-|-----------------------------------------------------
-*/
-
+// Clock & Calendar
 const currentDate = ref(new Date())
-
 let clockTimer = null
-
 const updateClock = () => {
   currentDate.value = new Date()
 }
 
-const formattedDate = computed(() => {
-  return currentDate.value.toLocaleDateString('en-US', {
-    weekday: 'short',
+const formattedDate = computed(() =>
+  currentDate.value.toLocaleDateString('en-US', {
+    weekday: 'long',
     month: 'short',
     day: 'numeric',
-    year: 'numeric',
-  })
-})
+  }),
+)
 
-const formattedTime = computed(() => {
-  return currentDate.value.toLocaleTimeString('en-US', {
+const formattedTime = computed(() =>
+  currentDate.value.toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',
-  })
+  }),
+)
+
+const year = computed(() => currentDate.value.getFullYear())
+const monthIndex = computed(() => currentDate.value.getMonth())
+const monthName = computed(() => currentDate.value.toLocaleString('en-US', { month: 'long' }))
+const weekDays = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+
+const calendarDays = computed(() => {
+  const y = year.value
+  const m = monthIndex.value
+  const todayNum = currentDate.value.getDate()
+  const first = new Date(y, m, 1).getDay()
+  const daysInMonth = new Date(y, m + 1, 0).getDate()
+  const prevDays = new Date(y, m, 0).getDate()
+  const cells = []
+
+  for (let i = first - 1; i >= 0; i--) {
+    cells.push({ num: prevDays - i, current: false })
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({ num: d, current: true, isToday: d === todayNum })
+  }
+  while (cells.length % 7 !== 0) {
+    cells.push({ num: cells.length - (first + daysInMonth) + 1, current: false })
+  }
+  return cells
 })
 
-/*
-|-----------------------------------------------------
-| STATS
-|-----------------------------------------------------
-*/
+// Search
+const query = ref('')
+const handleSearch = () => {
+  const trimmed = query.value.trim()
+  if (!trimmed) return
+  if (trimmed.startsWith('/')) {
+    router.push(trimmed)
+    return
+  }
+  window.open('https://www.google.com/search?q=' + encodeURIComponent(trimmed), '_blank')
+}
 
-const stats = computed(() => {
-  const data = dashboard.value?.stats || {}
+// Inspiration
+const quotes = [
+  "You don't have to be great to start, but you have to start to be great.",
+  'Focus on being productive instead of busy.',
+  'Big results come from small, consistent actions.',
+  'Decide what matters most, then protect your time for it.',
+]
+const quote = computed(() => quotes[currentDate.value.getDate() % quotes.length])
 
+// Vision Board
+const visions = [
+  { title: 'Dream car', img: 'https://images.unsplash.com/photo-1494976388531-d1058494cdd8?w=600' },
+  {
+    title: 'Growth goals',
+    img: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=600',
+  },
+  {
+    title: 'Team success',
+    img: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=600',
+  },
+]
+const visionIndex = ref(0)
+const nextVision = () => {
+  visionIndex.value = (visionIndex.value + 1) % visions.length
+}
+const prevVision = () => {
+  visionIndex.value = (visionIndex.value - 1 + visions.length) % visions.length
+}
+
+// Module & Favorite Links
+const moduleLinks = [
+  { name: 'Projects', route: '/projects', color: '#8b5cf6' },
+  { name: 'Tasks', route: '/tasks', color: '#10b981' },
+  { name: 'Goals', route: '/goals', color: '#f59e0b' },
+  { name: 'Knowledge', route: '/knowledge', color: '#3b82f6' },
+]
+
+const links = reactive([
+  { name: 'ChatGPT', url: 'https://chat.openai.com', color: '#10a37f' },
+  { name: 'Google Agenda', url: 'https://calendar.google.com', color: '#4285f4' },
+  { name: 'Google Gemini', url: 'https://gemini.google.com', color: '#6366f1' },
+  { name: 'Youtube', url: 'https://youtube.com', color: '#ef4444' },
+])
+
+const addLink = () => {
+  const name = window.prompt('Link name?')
+  const url = window.prompt('URL (https://...)?')
+  if (name && url) {
+    links.push({ name, url, color: '#64748b' })
+  }
+}
+
+// Habits
+const habits = reactive([
+  { id: 1, name: 'Exercise', streak: 0, doneToday: false },
+  { id: 2, name: 'Reading', streak: 0, doneToday: false },
+  { id: 3, name: 'Meditation', streak: 0, doneToday: false },
+  { id: 4, name: 'Deep Work', streak: 0, doneToday: false },
+])
+
+const toggleHabit = (h) => {
+  h.doneToday = !h.doneToday
+  h.streak += h.doneToday ? 1 : -1
+  if (h.streak < 0) h.streak = 0
+}
+
+// High-Level Focus
+const focusCols = reactive([
+  {
+    key: 'daily',
+    title: 'Top 3 Today',
+    sub: 'Daily',
+    items: [{ text: '' }, { text: '' }, { text: '' }],
+  },
+  {
+    key: 'weekly',
+    title: 'Top 3 This Week',
+    sub: 'Weekly',
+    items: [{ text: '' }, { text: '' }, { text: '' }],
+  },
+])
+
+// Focus Mode Drag & Drop
+const focusTasks = ref([])
+const onDragStart = (event, text) => {
+  event.dataTransfer?.setData('text/plain', text)
+}
+const onDrop = (e) => {
+  const text = e.dataTransfer?.getData('text/plain') || e.dataTransfer?.getData('text')
+  if (text && !focusTasks.value.includes(text)) {
+    focusTasks.value.push(text)
+  }
+}
+
+// Core Values & API Radar
+const coreValues = ['Integrity', 'Ownership', 'Customer obsession', 'Long-term thinking']
+
+const calcRatio = (done, total, fallback) => {
+  if (!total || total <= 0) return fallback
+  return Math.min(100, Math.round((done / total) * 100))
+}
+
+const radar = computed(() => {
+  const s = dashboard.value?.stats || {}
   return [
     {
-      title: 'Projects',
-      value: data.projects?.total ?? 0,
-      description:
-        `${data.projects?.active ?? 0} active • ` + `${data.projects?.completed ?? 0} completed`,
-      icon: '▣',
-      type: 'purple',
-      route: '/projects',
+      label: 'Projects',
+      value: calcRatio(s.projects?.completed, s.projects?.total, 72),
     },
-
     {
-      title: 'Tasks',
-      value: data.tasks?.total ?? 0,
-      description:
-        `${data.tasks?.pending ?? 0} pending • ` + `${data.tasks?.completed ?? 0} completed`,
-      icon: '✓',
-      type: 'green',
-      route: '/tasks',
+      label: 'Tasks',
+      value: calcRatio(s.tasks?.completed, s.tasks?.total, 58),
     },
-
     {
-      title: 'Goals',
-      value: data.goals?.total ?? 0,
-      description:
-        `${data.goals?.in_progress ?? 0} in progress • ` +
-        `${data.goals?.completed ?? 0} completed`,
-      icon: '◎',
-      type: 'orange',
-      route: '/goals',
+      label: 'Goals',
+      value: calcRatio(s.goals?.completed, s.goals?.total, 81),
     },
-
     {
-      title: 'Knowledge',
-      value: data.knowledge?.total ?? 0,
-      description: `${data.knowledge?.files ?? 0} files`,
-      icon: '▤',
-      type: 'blue',
-      route: '/knowledge',
+      label: 'Knowledge',
+      value: Math.min(100, (s.knowledge?.total ?? 0) * 10 || 64),
     },
   ]
 })
 
-/*
-|-----------------------------------------------------
-| RECENT KNOWLEDGE
-|-----------------------------------------------------
-*/
+// API Tasks & Daily Briefing
+const apiTasks = computed(() => dashboard.value?.tasks || [])
+const recentKnowledge = computed(() => dashboard.value?.recent?.knowledge || [])
 
-const recentKnowledge = computed(() => {
-  return dashboard.value?.recent?.knowledge || []
+const briefing = computed(() => {
+  const items = []
+  apiTasks.value.slice(0, 3).forEach((t) => {
+    items.push(`Task: ${typeof t === 'string' ? t : t.title}`)
+  })
+  recentKnowledge.value.slice(0, 2).forEach((k) => {
+    items.push(`Knowledge: ${k.title}`)
+  })
+  if (!items.length) {
+    return [
+      'Review active projects & priorities',
+      'Check pending tasks for today',
+      'Update goals & knowledge notes',
+    ]
+  }
+  return items
 })
 
-/*
-|-----------------------------------------------------
-| TASKS
-|-----------------------------------------------------
-*/
-
-const tasks = computed(() => {
-  return dashboard.value?.tasks || []
-})
-
-/*
-|-----------------------------------------------------
-| QUICK ACTIONS
-|-----------------------------------------------------
-*/
-
-const quickActions = [
-  {
-    title: 'Add a new project',
-    icon: '▣',
-    route: '/projects',
-  },
-  {
-    title: 'Create a task',
-    icon: '✓',
-    route: '/tasks',
-  },
-  {
-    title: 'Set a goal',
-    icon: '◎',
-    route: '/goals',
-  },
-  {
-    title: 'Start learning',
-    icon: '◇',
-    route: '/learning',
-  },
-  {
-    title: 'Search knowledge',
-    icon: '⌕',
-    route: '/knowledge',
-  },
-  {
-    title: 'Open memory',
-    icon: '◈',
-    route: '/memory',
-  },
-  {
-    title: 'Ask AI Assistant',
-    icon: '✦',
-    route: '/ai',
-  },
-]
-
-/*
-|-----------------------------------------------------
-| AI
-|-----------------------------------------------------
-*/
-
-const openAI = () => {
-  window.location.href = '/ai'
+// Inbox
+const inbox = ref(['Reply to partner email', 'Approve Q4 budget'])
+const newInbox = ref('')
+const addInbox = () => {
+  const val = newInbox.value.trim()
+  if (!val) return
+  inbox.value.unshift(val)
+  newInbox.value = ''
 }
-
-/*
-|-----------------------------------------------------
-| LIFECYCLE
-|-----------------------------------------------------
-*/
 
 onMounted(() => {
   loadDashboard()
-
   clockTimer = window.setInterval(updateClock, 1000)
 })
 
@@ -364,423 +509,3 @@ onBeforeUnmount(() => {
   }
 })
 </script>
-
-<template>
-  <div
-    class="app"
-    :class="{
-      'sidebar-collapsed': !sidebarOpen,
-    }"
-  >
-    <!-- =============================================
-    SIDEBAR OVERLAY - MOBILE
-    ============================================== -->
-
-    <!-- =============================================
-    MAIN
-    ============================================== -->
-
-    <main class="main">
-      <!-- ===========================================
-      HEADER
-      ============================================ -->
-
-      <header class="header">
-        <!-- SIDEBAR BUTTON -->
-
-        <button
-          class="header-menu-button"
-          type="button"
-          @click="toggleSidebar"
-          :aria-label="sidebarOpen ? 'Close sidebar' : 'Open sidebar'"
-        >
-          ☰
-        </button>
-
-        <!-- SEARCH -->
-
-        <div class="search">
-          <span> ⌕ </span>
-
-          <input type="text" placeholder="Search anything... (projects, tasks, knowledge, etc.)" />
-        </div>
-
-        <!-- HEADER ACTIONS -->
-
-        <div class="header-actions">
-          <button class="header-button" type="button">♧</button>
-
-          <button class="header-button" type="button">☼</button>
-
-          <div class="date">
-            <strong>
-              {{ formattedDate }}
-            </strong>
-
-            <span>
-              {{ formattedTime }}
-            </span>
-          </div>
-
-          <div class="header-avatar">
-            {{ userInitials }}
-          </div>
-        </div>
-      </header>
-
-      <!-- ===========================================
-      CONTENT
-      ============================================ -->
-
-      <section class="content">
-        <!-- =========================================
-        ERROR
-        ========================================== -->
-
-        <div v-if="error" class="dashboard-error">
-          <strong> Dashboard API Error </strong>
-
-          <span>
-            {{ error }}
-          </span>
-
-          <button type="button" @click="loadDashboard">Try again</button>
-        </div>
-
-        <!-- =========================================
-        HERO
-        ========================================== -->
-
-        <section class="hero">
-          <div class="hero-content">
-            <h2>
-              {{ greeting }},
-              {{ userName }}
-              <span>👋</span>
-            </h2>
-
-            <p>Your goals, projects and dreams are now part of a smarter system.</p>
-
-            <p>Let's build your future together.</p>
-
-            <div class="hero-actions">
-              <button type="button">⚡ Focus</button>
-
-              <button type="button">♻ Build</button>
-
-              <button type="button">🎓 Learn</button>
-
-              <button type="button">★ Grow</button>
-
-              <button type="button">✦ Be Better</button>
-            </div>
-          </div>
-
-          <div class="hero-quote">
-            <span class="quote-mark"> “ </span>
-
-            <p>Small steps every day lead to big results.</p>
-
-            <small> So_Iam_OS ✦ </small>
-          </div>
-        </section>
-
-        <!-- =========================================
-        STATS
-        ========================================== -->
-
-        <section class="stats-grid">
-          <RouterLink
-            v-for="stat in stats"
-            :key="stat.title"
-            :to="stat.route"
-            class="stat-card"
-            :class="stat.type"
-          >
-            <div class="stat-icon">
-              {{ stat.icon }}
-            </div>
-
-            <div class="stat-content">
-              <span class="stat-title">
-                {{ stat.title }}
-              </span>
-
-              <strong>
-                {{ stat.value }}
-              </strong>
-
-              <small>
-                {{ stat.description }}
-              </small>
-            </div>
-
-            <span class="card-arrow"> › </span>
-          </RouterLink>
-        </section>
-
-        <!-- =========================================
-        DASHBOARD GRID
-        ========================================== -->
-
-        <section class="dashboard-grid">
-          <!-- ===================================================
-               TASKS
-          ==================================================== -->
-
-          <article class="panel tasks-panel">
-            <div class="panel-header">
-              <div>
-                <span class="panel-icon"> ▣ </span>
-
-                <h3>Today's Tasks</h3>
-              </div>
-
-              <RouterLink to="/tasks" class="panel-link"> View all → </RouterLink>
-            </div>
-
-            <div class="tasks-list">
-              <div v-if="loading" class="empty-state">Loading tasks...</div>
-
-              <div v-else-if="tasks.length === 0" class="empty-state">
-                <span> ✓ </span>
-
-                <p>No tasks for today.</p>
-
-                <RouterLink to="/tasks" class="panel-link"> Create a task → </RouterLink>
-              </div>
-
-              <div v-else v-for="task in tasks" :key="task.id || task.title" class="task">
-                <span
-                  class="task-check"
-                  :class="{
-                    completed: task.completed,
-                  }"
-                >
-                  <span v-if="task.completed"> ✓ </span>
-                </span>
-
-                <span
-                  class="task-title"
-                  :class="{
-                    done: task.completed,
-                  }"
-                >
-                  {{ task.title }}
-                </span>
-
-                <span class="task-time">
-                  {{ task.time || '' }}
-                </span>
-              </div>
-            </div>
-          </article>
-
-          <!-- ===================================================
-               PROGRESS
-          ==================================================== -->
-
-          <article class="panel progress-panel">
-            <div class="panel-header">
-              <div>
-                <span class="panel-icon green-icon"> ▥ </span>
-
-                <h3>My Progress</h3>
-              </div>
-
-              <select>
-                <option>This week</option>
-
-                <option>This month</option>
-
-                <option>This year</option>
-              </select>
-            </div>
-
-            <div class="chart">
-              <div class="y-axis">
-                <span>10</span>
-                <span>8</span>
-                <span>6</span>
-                <span>4</span>
-                <span>2</span>
-                <span>0</span>
-              </div>
-
-              <div class="chart-area">
-                <div class="grid-line"></div>
-                <div class="grid-line"></div>
-                <div class="grid-line"></div>
-                <div class="grid-line"></div>
-                <div class="grid-line"></div>
-
-                <svg class="chart-svg" viewBox="0 0 500 180" preserveAspectRatio="none">
-                  <polyline
-                    points="0,145 80,120 160,110 240,75 320,82 400,55 500,30"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="3"
-                  />
-
-                  <polyline
-                    points="0,160 80,150 160,148 240,120 320,120 400,105 500,75"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="3"
-                  />
-
-                  <polyline
-                    points="0,170 80,160 160,158 240,155 320,150 400,140 500,120"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="3"
-                  />
-                </svg>
-              </div>
-            </div>
-
-            <div class="chart-legend">
-              <span>
-                <i class="legend-project"></i>
-                Projects
-              </span>
-
-              <span>
-                <i class="legend-task"></i>
-                Tasks
-              </span>
-
-              <span>
-                <i class="legend-learning"></i>
-                Learning
-              </span>
-            </div>
-          </article>
-
-          <!-- ===================================================
-               AI
-          ==================================================== -->
-
-          <article class="panel ai-panel">
-            <div class="panel-header">
-              <div>
-                <span class="panel-icon"> ✦ </span>
-
-                <h3>AI Assistant</h3>
-              </div>
-
-              <RouterLink to="/ai" class="panel-link"> Open AI → </RouterLink>
-            </div>
-
-            <div class="ai-content">
-              <div class="ai-message">
-                Hi {{ userName }} 👋
-                <br />
-                What can I help you with today?
-              </div>
-
-              <RouterLink to="/ai" class="ai-input">
-                <span> Ask me anything... </span>
-
-                <button type="button" @click.prevent="openAI">➤</button>
-              </RouterLink>
-
-              <div class="ai-actions">
-                <RouterLink to="/ai" class="ai-action-button"> ♧ Plan my day </RouterLink>
-
-                <RouterLink to="/ai" class="ai-action-button"> ◇ Explain a concept </RouterLink>
-
-                <RouterLink to="/ai" class="ai-action-button"> ⚙ Help with code </RouterLink>
-
-                <RouterLink to="/ai" class="ai-action-button"> ✦ Suggest ideas </RouterLink>
-              </div>
-            </div>
-          </article>
-
-          <!-- ===================================================
-               QUICK ACCESS
-          ==================================================== -->
-
-          <article class="panel quick-panel">
-            <div class="panel-header">
-              <div>
-                <span class="panel-icon"> ϟ </span>
-
-                <h3>Quick Access</h3>
-              </div>
-            </div>
-
-            <div class="quick-list">
-              <RouterLink
-                v-for="action in quickActions"
-                :key="action.title"
-                :to="action.route"
-                class="quick-item"
-              >
-                <span class="quick-icon">
-                  {{ action.icon }}
-                </span>
-
-                <span>
-                  {{ action.title }}
-                </span>
-
-                <b> › </b>
-              </RouterLink>
-            </div>
-          </article>
-
-          <!-- ===================================================
-               RECENT KNOWLEDGE
-          ==================================================== -->
-
-          <article class="panel knowledge-panel">
-            <div class="panel-header">
-              <div>
-                <span class="panel-icon"> ▤ </span>
-
-                <h3>Recent Knowledge</h3>
-              </div>
-
-              <RouterLink to="/knowledge" class="panel-link"> View all → </RouterLink>
-            </div>
-
-            <div v-if="loading" class="knowledge-empty">Loading knowledge...</div>
-
-            <div v-else-if="recentKnowledge.length === 0" class="knowledge-empty">
-              <span> ▤ </span>
-
-              <p>No knowledge yet.</p>
-
-              <RouterLink to="/knowledge" class="panel-link">
-                Add your first knowledge →
-              </RouterLink>
-            </div>
-
-            <div v-else class="quick-list">
-              <RouterLink
-                v-for="item in recentKnowledge"
-                :key="item.id"
-                to="/knowledge"
-                class="quick-item"
-              >
-                <span class="quick-icon"> ▤ </span>
-
-                <span>
-                  {{ item.title }}
-                </span>
-
-                <small>
-                  {{ item.files_count || 0 }}
-                  files
-                </small>
-
-                <b> › </b>
-              </RouterLink>
-            </div>
-          </article>
-        </section>
-      </section>
-    </main>
-  </div>
-</template>
