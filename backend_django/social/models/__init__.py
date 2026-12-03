@@ -7,5 +7,7 @@ from .follow import Follow
 from .user_block import UserBlock
 from .social_profile import SocialProfile
 from .social_recommendation import SocialRecommendation
+from .social_category import SocialCategory
+from .social_person import SocialPerson
 
-__all__ = ['User', 'FriendshipRequest', 'Friendship', 'Follow', 'UserBlock', 'SocialProfile', 'SocialRecommendation']
+__all__ = ['User', 'FriendshipRequest', 'Friendship', 'Follow', 'UserBlock', 'SocialProfile', 'SocialRecommendation', 'SocialCategory', 'SocialPerson']

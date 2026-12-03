@@ -1,9 +1,15 @@
 # social/urls.py
 
 from django.urls import path
+from rest_framework.routers import SimpleRouter
 
 from social.api import views as api
 
+
+# People & sections (external contacts the user organises) — separate from registered-user friendships.
+router = SimpleRouter()
+router.register("people", api.SocialPersonViewSet, basename="social-person")
+router.register("categories", api.SocialCategoryViewSet, basename="social-category")
 
 urlpatterns = [
     path("recommendations/", api.recommendations, name="recommendations"),
@@ -45,3 +51,5 @@ urlpatterns = [
         name="unfriend",
     ),
 ]
+
+urlpatterns += router.urls

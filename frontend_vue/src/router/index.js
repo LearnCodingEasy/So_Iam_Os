@@ -22,6 +22,7 @@ const GoalsView = () => import('@/views/goals/Goals.vue')
 const TodayTasksView = () => import('@/views/tasks/TodayTasks.vue')
 const TasksCalendar = () => import('@/views/tasks/TasksCalendar.vue')
 const SocialView = () => import('@/views/social/SocialView.vue')
+const SocialPeopleView = () => import('@/views/social/SocialPeopleView.vue')
 const NotificationsView = () => import('@/views/notifications/NotificationsView.vue')
 const MyProgressView = () => import('@/views/core/MyProgress.vue')
 const JobsView = () => import('@/views/jobs/JobsView.vue')
@@ -157,6 +158,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/ideas',
+      name: 'ideas',
+      component: () => import('@/views/ideas/IdeasView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/tasks/today',
       name: 'today-tasks',
       component: TodayTasksView,
@@ -231,7 +238,8 @@ const router = createRouter({
       component: AgentPlanner,
       meta: { requiresAuth: true },
     },
-    { path: '/social', name: 'social', component: SocialView, meta: { requiresAuth: true } },
+    { path: '/social', name: 'social', component: SocialPeopleView, meta: { requiresAuth: true } },
+    { path: '/social/discover', name: 'social-discover', component: SocialView, meta: { requiresAuth: true } },
     {
       path: '/notifications',
       name: 'notifications',

@@ -51,6 +51,7 @@ urlpatterns = [
         "api/goals/",
         include("goals.api.urls"),
     ),
+    path("api/ideas/", include("ideas.api.urls")),
     path(
         "api/tasks/",
         include("tasks.api.urls"),

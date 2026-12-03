@@ -20,6 +20,8 @@ class MarketingContent(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='marketing_content')
     campaign = models.ForeignKey('marketing.Campaign', null=True, blank=True, on_delete=models.SET_NULL, related_name='contents')
+    idea = models.ForeignKey('ideas.Idea', null=True, blank=True, on_delete=models.SET_NULL, related_name='marketing_contents')
+    project = models.ForeignKey('projects.Project', null=True, blank=True, on_delete=models.SET_NULL, related_name='marketing_contents')
     title = models.CharField(max_length=255)
     body = models.TextField(blank=True)
     content_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='post')

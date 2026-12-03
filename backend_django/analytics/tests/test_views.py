@@ -17,6 +17,32 @@ class AnalyticsApiTests(TestCase):
     def _metric(self, key="mrr"):
         return self.client.post("/api/analytics/metrics/", {"key": key, "name": key.upper(), "unit": "USD"}, format="json")
 
+    def test_ecosystem_summary_uses_only_current_users_persisted_records(self):
+        from django.utils import timezone
+        from goals.models import Goal
+        from ideas.models import Idea
+        from projects.models import Project
+        from tasks.models import Task
+        from revenue.models import RevenueRecord
+
+        Goal.objects.create(user=self.user, title="My goal")
+        Idea.objects.create(user=self.user, title="My idea")
+        Idea.objects.create(user=self.other, title="Private idea")
+        project = Project.objects.create(user=self.user, title="My project")
+        Task.objects.create(user=self.user, title="My task", goal=Goal.objects.get(user=self.user))
+        RevenueRecord.objects.create(
+            user=self.user, amount="25.00", currency="USD", received_on=timezone.localdate()
+        )
+
+        response = self.client.get("/api/analytics/ecosystem/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["source"], "database")
+        self.assertEqual(response.data["ideas"]["total"], 1)
+        self.assertEqual(response.data["goals"]["total"], 1)
+        self.assertEqual(response.data["projects"]["total"], 1)
+        self.assertEqual(response.data["tasks"]["total"], 1)
+        self.assertEqual(response.data["revenue"]["totals_by_currency"]["USD"], "25.00")
+
     def test_authentication_required(self):
         self.assertEqual(APIClient().get("/api/analytics/metrics/").status_code, 401)
 

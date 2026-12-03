@@ -104,3 +104,72 @@ def _jsonable(value):
     if isinstance(value, datetime):
         return value.isoformat()
     return value
+
+
+def ecosystem_summary(user):
+    """Return user-scoped counts from persisted domain records; never uses demo data."""
+    from goals.models import Goal
+    from projects.models import Project
+    from tasks.models import Task
+    from ideas.models import Idea
+    from learning.models import LearningGoal
+    from marketing.models import MarketingContent
+    from jobs_opportunity.models import JobOpportunity
+    from crm.models import Contact, Company
+    from sales.models import Deal, Sale
+    from revenue.models import RevenueRecord
+    from personal_finance.models import Transaction
+
+    def grouped(queryset, field):
+        return {
+            row[field] or "unknown": row["count"]
+            for row in queryset.values(field).annotate(count=Count("pk")).order_by(field)
+        }
+
+    goals = Goal.objects.filter(user=user)
+    projects = Project.objects.filter(user=user)
+    tasks = Task.objects.filter(user=user)
+    ideas = Idea.objects.filter(user=user)
+    learning_goals = LearningGoal.objects.filter(user=user)
+    content = MarketingContent.objects.filter(user=user)
+    jobs = JobOpportunity.objects.filter(user=user)
+    contacts = Contact.objects.filter(user=user)
+    companies = Company.objects.filter(user=user)
+    deals = Deal.objects.filter(user=user)
+    sales = Sale.objects.filter(user=user)
+    revenue = RevenueRecord.objects.filter(user=user)
+    finance_transactions = Transaction.objects.filter(user=user)
+
+    today = timezone.localdate()
+    overdue_tasks = tasks.filter(scheduled_date__lt=today).exclude(
+        status__in=[Task.Status.COMPLETED, Task.Status.CANCELLED]
+    ).count()
+    revenue_totals = {
+        "count": revenue.count(),
+        "totals_by_currency": revenue_service_summary(user).get("totals", {}),
+    }
+
+    return {
+        "source": "database",
+        "generated_at": timezone.now().isoformat(),
+        "ideas": {"total": ideas.count(), "by_status": grouped(ideas, "status"),
+                  "converted": ideas.filter(goal__isnull=False).count()},
+        "goals": {"total": goals.count(), "by_status": grouped(goals, "status"),
+                  "average_progress": _number(goals.aggregate(value=Avg("progress_percent"))["value"])},
+        "projects": {"total": projects.count(), "by_status": grouped(projects, "status")},
+        "tasks": {"total": tasks.count(), "by_status": grouped(tasks, "status"),
+                  "overdue": overdue_tasks},
+        "learning": {"goals": learning_goals.count(), "by_status": grouped(learning_goals, "status")},
+        "marketing": {"content": content.count(), "by_status": grouped(content, "status")},
+        "opportunities": {"active_jobs": jobs.filter(is_active=True).count()},
+        "crm": {"contacts": contacts.count(), "companies": companies.count()},
+        "sales": {"deals": deals.count(), "deals_by_stage": grouped(deals, "stage"),
+                  "sales": sales.count()},
+        "revenue": revenue_totals,
+        "personal_finance": {"transactions": finance_transactions.count()},
+    }
+
+
+def revenue_service_summary(user):
+    from revenue.services.revenue_service import summary
+    return summary(user)

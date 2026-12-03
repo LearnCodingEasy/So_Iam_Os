@@ -9,6 +9,12 @@ frontend_vue/dist/
 frontend_vue/coverage/
 backend_django/media/runs/
 *.log
+
+# 
+venv/
+/venv/
+git rm -r --cached venv
+
 .vscode/
 .idea/
 
@@ -21,9 +27,9 @@ scripts/
 /scripts/
 git rm -r --cached scripts
 
-AI/
-/AI/
-git rm -r --cached AI
+ai/
+/ai/
+git rm -r --cached ai
 
 Build/
 /Build/

@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import SocialTabs from '@/components/social/SocialTabs.vue'
 import {
   getRecommendations,
   getSocialProfile,
@@ -62,6 +63,7 @@ onMounted(load)
         Discover people through shared skills, learning and goals.
       </p>
     </div>
+    <SocialTabs />
     <div class="grid xl:grid-cols-[360px_1fr] gap-6">
       <div class="rounded-2xl border bg-white dark:bg-surface-900 p-5 space-y-4">
         <h2 class="font-semibold">What I'm looking for</h2>

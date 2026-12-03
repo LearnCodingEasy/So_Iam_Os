@@ -19,11 +19,39 @@
 
     <Tabs value="metrics">
       <TabList>
+        <Tab value="ecosystem">System overview</Tab>
         <Tab value="metrics">Metrics</Tab>
         <Tab value="events">Events</Tab>
         <Tab value="reports">Reports</Tab>
       </TabList>
       <TabPanels>
+        <TabPanel value="ecosystem">
+          <section class="ecosystem-summary" v-if="store.ecosystemSummary">
+            <div class="ecosystem-source">
+              <Tag value="Live database data" severity="success" />
+              <small>Updated {{ new Date(store.ecosystemSummary.generated_at).toLocaleString() }}</small>
+            </div>
+            <div class="ecosystem-grid">
+              <article v-for="card in ecosystemCards" :key="card.label" class="ecosystem-card">
+                <span>{{ card.label }}</span>
+                <strong>{{ card.value }}</strong>
+                <small>{{ card.detail }}</small>
+              </article>
+            </div>
+            <div class="ecosystem-revenue">
+              <h3>Received revenue by currency</h3>
+              <Tag
+                v-for="(amount, currency) in store.ecosystemSummary.revenue.totals_by_currency"
+                :key="currency"
+                :value="`${currency} ${amount}`"
+              />
+              <span v-if="!Object.keys(store.ecosystemSummary.revenue.totals_by_currency || {}).length" class="muted">
+                No received revenue records yet.
+              </span>
+            </div>
+          </section>
+          <p v-else class="muted">No ecosystem summary loaded yet.</p>
+        </TabPanel>
         <!-- METRICS -->
         <TabPanel value="metrics">
           <div class="toolbar">
@@ -324,6 +352,24 @@ import { useAnalyticsStore } from '@/stores/analytics/analyticsStore'
 ChartJS.register(LineElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend)
 
 const store = useAnalyticsStore()
+const ecosystemCards = computed(() => {
+  const data = store.ecosystemSummary || {}
+  const count = (domain, key = 'total') => data[domain]?.[key] ?? 0
+  return [
+    { label: 'Ideas', value: count('ideas'), detail: `${count('ideas', 'converted')} converted to goals` },
+    { label: 'Goals', value: count('goals'), detail: `${Math.round(count('goals', 'average_progress') || 0)}% average progress` },
+    { label: 'Projects', value: count('projects'), detail: 'Persisted projects' },
+    { label: 'Tasks', value: count('tasks'), detail: `${count('tasks', 'overdue')} overdue` },
+    { label: 'Learning goals', value: count('learning', 'goals'), detail: 'Persisted learning goals' },
+    { label: 'Marketing content', value: count('marketing', 'content'), detail: 'Drafts and publication records' },
+    { label: 'Active job opportunities', value: count('opportunities', 'active_jobs'), detail: 'User-owned opportunities' },
+    { label: 'CRM contacts', value: count('crm', 'contacts'), detail: `${count('crm', 'companies')} companies` },
+    { label: 'Sales', value: count('sales', 'sales'), detail: `${count('sales', 'deals')} deals` },
+    { label: 'Revenue records', value: count('revenue', 'count'), detail: 'Actual received revenue' },
+    { label: 'Finance transactions', value: count('personal_finance', 'transactions'), detail: 'Personal finance records' },
+  ]
+})
+
 const toast = useToast()
 const confirm = useConfirm()
 
@@ -617,4 +663,13 @@ onMounted(load)
   overflow: auto;
   font-size: 0.8rem;
 }
+
+.ecosystem-summary { display: grid; gap: 1rem; }
+.ecosystem-source { display: flex; align-items: center; gap: .75rem; color: var(--p-text-muted-color); }
+.ecosystem-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem; }
+.ecosystem-card { display: grid; gap: .35rem; padding: 1rem; border: 1px solid var(--p-content-border-color); border-radius: 12px; background: var(--p-content-background); }
+.ecosystem-card span, .ecosystem-card small { color: var(--p-text-muted-color); }
+.ecosystem-card strong { font-size: 1.65rem; }
+.ecosystem-revenue { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.ecosystem-revenue h3 { flex-basis: 100%; margin: .5rem 0; }
 </style>

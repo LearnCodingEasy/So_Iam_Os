@@ -105,6 +105,7 @@ const mainItems = [
   { label: 'التعلم', icon: 'pi pi-book', path: '/learning' },
   { label: 'موضوع التعلم', icon: 'pi pi-bookmark', path: '/learning/topics/1' },
   { label: 'المعرفة', icon: 'pi pi-database', path: '/knowledge' },
+  { label: 'الهدف', icon: 'pi pi-database', path: '/ideas' },
   { label: 'الذاكرة', icon: 'pi pi-history', path: '/memory' },
   { label: 'الوظائف', icon: 'pi pi-briefcase', path: '/jobs' },
   { label: 'المشروعات', icon: 'pi pi-folder-open', path: '/projects' },

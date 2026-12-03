@@ -46,11 +46,13 @@ class MarketingContentSerializer(serializers.ModelSerializer):
         super().__init__(*args, **kwargs)
         request = self.context.get('request')
         if request is not None and request.user.is_authenticated:
-            scope_related_fields(self.fields, request.user, {'campaign': 'user'})
+            scope_related_fields(self.fields, request.user, {'campaign': 'user', 'idea': 'user', 'project': 'user'})
 
     def validate(self, attrs):
         user = self.context['request'].user
         ensure_owned(attrs.get('campaign'), user, 'campaign', 'user')
+        ensure_owned(attrs.get('idea'), user, 'idea', 'user')
+        ensure_owned(attrs.get('project'), user, 'project', 'user')
         validate_content_payload(attrs, self.instance, user)
         return attrs
 

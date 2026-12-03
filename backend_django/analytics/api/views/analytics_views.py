@@ -1,5 +1,7 @@
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
 from analytics.services import analytics_service
 from analytics.validators.analytics_validator import parse_period
 
@@ -59,3 +61,10 @@ class ReportViewSet(OwnedModelViewSet):
     def generate(self, request, pk=None):
         report = analytics_service.generate_report(self.get_object())
         return Response(self.get_serializer(report).data)
+
+
+class EcosystemSummaryView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(analytics_service.ecosystem_summary(request.user))

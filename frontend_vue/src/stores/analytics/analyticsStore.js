@@ -9,6 +9,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
   const reports = ref([])
   const eventCounts = ref({ total: 0, events: [] })
   const summary = ref(null)
+  const ecosystemSummary = ref(null)
   const loading = ref(false)
   const error = ref(null)
 
@@ -25,6 +26,8 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     }
   }
 
+  const fetchEcosystemSummary = () =>
+    run(async () => (ecosystemSummary.value = await analyticsApi.getEcosystemSummary()))
   const fetchMetrics = (params) =>
     run(async () => (metrics.value = await analyticsApi.listMetrics(params)))
   const fetchEvents = (params) =>
@@ -42,7 +45,7 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     run(async () => (summary.value = await analyticsApi.getMetricSummary(metricId, params)))
 
   async function refresh() {
-    await Promise.all([fetchMetrics(), fetchEvents(), fetchReports(), fetchEventCounts()])
+    await Promise.all([fetchEcosystemSummary(), fetchMetrics(), fetchEvents(), fetchReports(), fetchEventCounts()])
   }
 
   async function saveMetric(payload, id = null) {
@@ -90,8 +93,10 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     reports,
     eventCounts,
     summary,
+    ecosystemSummary,
     loading,
     error,
+    fetchEcosystemSummary,
     fetchMetrics,
     fetchEvents,
     fetchReports,

@@ -20,6 +20,18 @@ export const endpoints = {
     editPassword: '/users/editpassword/',
   },
 
+  ideas: {
+    list: '/ideas/',
+    detail: (id) => `/ideas/${id}/`,
+    analyze: (id) => `/ideas/${id}/analyze/`,
+    approveProposal: (id) => `/ideas/${id}/approve-proposal/`,
+    convertToGoal: (id) => `/ideas/${id}/convert-to-goal/`,
+    createProject: (id) => `/ideas/${id}/create-project/`,
+    createContent: (id) => `/ideas/${id}/create-content/`,
+    archive: (id) => `/ideas/${id}/archive/`,
+    restore: (id) => `/ideas/${id}/restore/`,
+  },
+
   goals: {
     list: '/goals/',
     detail: (id) => `/goals/${id}/`,
@@ -224,6 +236,15 @@ export const endpoints = {
     suggestions: '/social/friends/suggested/',
     friendAction: (id, action) => `/social/friends/${id}/${action}/`,
     unfriend: (id) => `/social/friends/${id}/unfriend/`,
+    // People & sections (external contacts the user organises)
+    people: '/social/people/',
+    person: (id) => `/social/people/${id}/`,
+    personArchive: (id) => `/social/people/${id}/archive/`,
+    personRestore: (id) => `/social/people/${id}/restore/`,
+    peopleFacets: '/social/people/facets/',
+    categories: '/social/categories/',
+    category: (id) => `/social/categories/${id}/`,
+    categoryArchive: (id) => `/social/categories/${id}/archive/`,
   },
 
   notifications: {

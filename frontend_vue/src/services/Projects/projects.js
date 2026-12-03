@@ -15,6 +15,14 @@ export const deleteProject = async (id) => {
   await api.delete(`${domainEndpoints.projects}${id}/`)
   return true
 }
+export const listProjectTasks = async (id) =>
+  unwrap((await api.get(`${domainEndpoints.projects}${id}/tasks/`)).data)
+export const linkProjectTasks = async (id, task_ids) =>
+  (await api.post(`${domainEndpoints.projects}${id}/tasks/`, { task_ids })).data
+export const listProjectGoals = async (id) =>
+  unwrap((await api.get(`${domainEndpoints.projects}${id}/goals/`)).data)
+export const linkProjectGoals = async (id, goal_ids) =>
+  (await api.post(`${domainEndpoints.projects}${id}/goals/`, { goal_ids })).data
 
 export default {
   listProjectsPage,
@@ -23,4 +31,8 @@ export default {
   createProject,
   updateProject,
   deleteProject,
+  listProjectTasks,
+  linkProjectTasks,
+  listProjectGoals,
+  linkProjectGoals,
 }

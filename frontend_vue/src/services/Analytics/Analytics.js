@@ -31,3 +31,6 @@ export const createReport = (payload) => api.post(`${BASE}/reports/`, payload).t
 export const updateReport = (id, payload) => api.patch(`${BASE}/reports/${id}/`, payload).then(data)
 export const deleteReport = (id) => api.delete(`${BASE}/reports/${id}/`)
 export const generateReport = (id) => api.post(`${BASE}/reports/${id}/generate/`).then(data)
+
+// Persisted cross-domain summary (user-scoped; no mock data)
+export const getEcosystemSummary = () => api.get(`${BASE}/ecosystem/`).then(data)

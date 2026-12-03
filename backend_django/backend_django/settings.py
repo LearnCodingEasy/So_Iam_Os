@@ -443,6 +443,7 @@ INSTALLED_APPS = [
     "core",
     "crm",
     "goals",
+    "ideas",
     "jobs_opportunity",
     "knowledge",
     "learning",

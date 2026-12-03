@@ -39,10 +39,10 @@ class MarketingContentViewSet(OwnedModelViewSet):
     queryset_model = MarketingContent
     serializer_class = MarketingContentSerializer
     owner_lookup = 'user'
-    filter_fields = ('status', 'content_type', 'campaign')
+    filter_fields = ('status', 'content_type', 'campaign', 'idea', 'project')
     search_fields = ('title', 'body')
     ordering_fields = ('title', 'status', 'publish_at', 'created_at', 'updated_at')
-    select_related = ('campaign',)
+    select_related = ('campaign', 'idea', 'project')
 
     @action(detail=True, methods=["post"])
     def publish(self, request, pk=None):

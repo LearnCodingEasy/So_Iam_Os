@@ -29,6 +29,7 @@ const menuItems = [
 
   { label: "Today's Tasks", icon: 'pi pi-calendar-check', route: '/tasks/today' },
 
+  { label: 'Ideas', icon: 'pi pi-lightbulb', route: '/ideas' },
   { label: 'Goals', icon: 'pi pi-bullseye', route: '/goals' },
 
   { label: 'Progress', icon: 'pi pi-chart-line', route: '/progress' },
