@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from social.models import Friendship, FriendshipRequest
+from social.services.blocking import is_blocked_between
 from social.api.serializers import FriendshipRequestSerializer, FriendshipSerializer
 from users_accounts.api.serializers import PublicUserSerializer
 
@@ -97,6 +98,13 @@ def send_friendship_request(request, pk):
                 "message": "You cannot send a request to yourself."
             },
             status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # 🚫 Blocked either way (same message for both directions)
+    if is_blocked_between(current_user, target_user):
+        return Response(
+            {"message": "You can't send a request to this user."},
+            status=status.HTTP_403_FORBIDDEN,
         )
 
     # 🤝 Already friends?

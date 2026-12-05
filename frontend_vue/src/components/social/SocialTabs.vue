@@ -1,5 +1,11 @@
 <script setup>
-// Switches between the two Social experiences: your saved people and member discovery.
+import { computed, onMounted } from 'vue'
+import { useMessagesStore } from '@/stores/social/messagesStore'
+
+// Switches between the Social experiences: saved people, member discovery and private messages.
+const messages = useMessagesStore()
+const unread = computed(() => messages.unread.unread_messages)
+onMounted(() => messages.refreshUnread())
 </script>
 
 <template>
@@ -13,6 +19,16 @@
       exact-active-class="is-active"
     >
       <i class="pi pi-users" aria-hidden="true" /> Discover members
+    </router-link>
+    <router-link
+      :to="{ name: 'social-messages' }"
+      class="social-tabs__link"
+      exact-active-class="is-active"
+    >
+      <i class="pi pi-comments" aria-hidden="true" /> Messages
+      <span v-if="unread" class="social-tabs__badge" :aria-label="`${unread} unread messages`">{{
+        unread > 99 ? '99+' : unread
+      }}</span>
     </router-link>
   </nav>
 </template>
@@ -47,5 +63,12 @@
   background: var(--ds-accent-1, #6366f1);
   border-color: transparent;
   color: #fff;
+}
+.social-tabs__badge {
+  background: var(--ds-danger, #ef4444);
+  color: #fff;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  padding: 0.05rem 0.45rem;
 }
 </style>

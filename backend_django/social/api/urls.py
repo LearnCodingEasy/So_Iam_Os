@@ -10,10 +10,14 @@ from social.api import views as api
 router = SimpleRouter()
 router.register("people", api.SocialPersonViewSet, basename="social-person")
 router.register("categories", api.SocialCategoryViewSet, basename="social-category")
+router.register("conversations", api.ConversationViewSet, basename="social-conversation")
 
 urlpatterns = [
     path("recommendations/", api.recommendations, name="recommendations"),
     path("profile/", api.my_profile, name="my-social-profile"),
+    path("messages/unread-count/", api.unread_count, name="social-unread-count"),
+    path("blocks/", api.blocks, name="social-blocks"),
+    path("blocks/<uuid:pk>/", api.unblock, name="social-unblock"),
 
 
     # 💡 Suggestions

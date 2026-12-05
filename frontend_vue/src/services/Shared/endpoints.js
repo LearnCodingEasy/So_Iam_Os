@@ -245,6 +245,14 @@ export const endpoints = {
     categories: '/social/categories/',
     category: (id) => `/social/categories/${id}/`,
     categoryArchive: (id) => `/social/categories/${id}/archive/`,
+    // Private messaging (REST + polling) and blocking
+    conversations: '/social/conversations/',
+    conversation: (id) => `/social/conversations/${id}/`,
+    conversationMessages: (id) => `/social/conversations/${id}/messages/`,
+    conversationRead: (id) => `/social/conversations/${id}/read/`,
+    unreadMessages: '/social/messages/unread-count/',
+    blocks: '/social/blocks/',
+    unblock: (userId) => `/social/blocks/${userId}/`,
   },
 
   notifications: {

@@ -87,7 +87,7 @@ urlpatterns = [
     path("api/sales/", include("sales.api.urls")),
     path("api/finance/", include("personal_finance.api.urls")),
     path(
-        "api/bookmarks/",
+        "api/websites_bookmark/",
         include(
             ("websites_bookmark.api.urls", "websites_bookmark"),
             namespace="websites_bookmark",

@@ -18,6 +18,10 @@ class BookmarkSiteSerializer(serializers.ModelSerializer):
             "sort_order",
             "notes",
             "metadata",
+            "category",
+            "tags",
+            "folder",
+            "is_archived",
             "created_at",
             "updated_at",
         )
@@ -48,6 +52,12 @@ class BookmarkSiteSerializer(serializers.ModelSerializer):
                 {"metadata": "يجب أن تكون metadata كائن JSON."}
             )
 
+        tags = attrs.get("tags", getattr(instance, "tags", []))
+        if not isinstance(tags, list):
+            raise serializers.ValidationError(
+                {"tags": "يجب أن تكون tags قائمة."}
+            )
+
         return attrs
 
 
@@ -74,3 +84,16 @@ class BookmarkReorderSerializer(serializers.Serializer):
                 "لا يجوز تكرار معرّفات الروابط."
             )
         return value
+
+
+class BookmarkFilterSerializer(serializers.Serializer):
+    """Serializer for validating filter query parameters."""
+    search = serializers.CharField(required=False, allow_blank=True)
+    category = serializers.CharField(required=False, allow_blank=True)
+    tag = serializers.CharField(required=False, allow_blank=True)
+    folder = serializers.CharField(required=False, allow_blank=True)
+    ordering = serializers.CharField(required=False, allow_blank=True)
+    is_favorite = serializers.BooleanField(required=False)
+    is_archived = serializers.BooleanField(required=False)
+    page = serializers.IntegerField(required=False, min_value=1)
+    page_size = serializers.IntegerField(required=False, min_value=1, max_value=100)

@@ -28,7 +28,7 @@
 <script setup>
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import Sidebar from './Sidebar.vue'
+import Sidebar from './SidebarView.vue'
 import Topbar from './Topbar.vue'
 import { revealChildren } from '@/composables/useMotion'
 

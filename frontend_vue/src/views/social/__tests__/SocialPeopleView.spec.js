@@ -23,6 +23,7 @@ vi.mock('@/services/Social/people', async (importOriginal) => ({
   archiveCategory: vi.fn(),
 }))
 // Confirmations are accepted immediately; the dialog UI itself belongs to PrimeVue.
+vi.mock('@/services/Social/messages', () => ({ getUnreadSummary: vi.fn().mockResolvedValue({ unread_messages: 0, unread_conversations: 0 }) }))
 vi.mock('primevue/useconfirm', () => ({
   useConfirm: () => ({ require: (options) => options.accept?.() }),
 }))

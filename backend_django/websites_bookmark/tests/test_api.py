@@ -11,8 +11,9 @@ class BookmarkAPITests(APITestCase):
     def setUp(self):
         user_model = get_user_model()
         self.user = user_model.objects.create_user(
-            username="bookmark-owner",
+            email="bookmark-owner@example.com",
             password="test-password-123",
+            name="Bookmark Owner",
         )
         self.list_url = reverse("websites_bookmark:list-create")
 
@@ -105,8 +106,9 @@ class BookmarkAPITests(APITestCase):
 
     def test_user_cannot_update_another_users_bookmark(self):
         other_user = get_user_model().objects.create_user(
-            username="another-owner",
+            email="another-owner@example.com",
             password="test-password-456",
+            name="Another Owner",
         )
         bookmark = BookmarkSite.objects.create(
             title="Private",

@@ -131,6 +131,12 @@ onMounted(load)
             >
               Connect
             </button>
+            <router-link
+              :to="{ name: 'social-messages', query: { user: rec.candidate.id } }"
+              class="mt-4 ml-2 inline-block px-4 py-2 rounded-lg border border-surface-300"
+            >
+              Message
+            </router-link>
           </article>
         </div>
       </div>

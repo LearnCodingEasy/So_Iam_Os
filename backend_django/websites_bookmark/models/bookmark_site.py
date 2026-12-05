@@ -23,6 +23,12 @@ class BookmarkSite(models.Model):
     notes = models.TextField(blank=True, default="")
     metadata = models.JSONField(default=dict, blank=True)
 
+    # New fields for frontend integration
+    category = models.CharField(max_length=100, blank=True, default="")
+    tags = models.JSONField(default=list, blank=True)  # Array of tag strings
+    folder = models.CharField(max_length=100, blank=True, default="")
+    is_archived = models.BooleanField(default=False)
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -39,6 +45,9 @@ class BookmarkSite(models.Model):
         indexes = [
             models.Index(fields=["user", "sort_order"]),
             models.Index(fields=["is_favorite"]),
+            models.Index(fields=["user", "is_archived"]),
+            models.Index(fields=["category"]),
+            models.Index(fields=["folder"]),
         ]
 
     def clean(self):
@@ -50,6 +59,11 @@ class BookmarkSite(models.Model):
         if not isinstance(self.metadata, dict):
             raise ValidationError(
                 {"metadata": "يجب أن تكون metadata كائن JSON."}
+            )
+
+        if not isinstance(self.tags, list):
+            raise ValidationError(
+                {"tags": "يجب أن تكون tags قائمة."}
             )
 
     def __str__(self):

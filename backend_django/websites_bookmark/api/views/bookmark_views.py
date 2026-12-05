@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 
 from rest_framework import generics, permissions, serializers, status
@@ -6,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from websites_bookmark.api.serializers import (
+    BookmarkFilterSerializer,
     BookmarkMetadataSerializer,
     BookmarkReorderSerializer,
     BookmarkSiteSerializer,
@@ -39,12 +41,42 @@ class BookmarkOwnerPermission(permissions.BasePermission):
         )
 
 
+def _apply_filters(queryset, request):
+    """Apply filter query parameters to queryset."""
+    search = request.query_params.get("search", "")
+    category = request.query_params.get("category", "")
+    tag = request.query_params.get("tag", "")
+    folder = request.query_params.get("folder", "")
+    is_favorite = request.query_params.get("is_favorite")
+    is_archived = request.query_params.get("is_archived")
+
+    if search:
+        queryset = queryset.filter(
+            Q(title__icontains=search) | Q(url__icontains=search) | Q(notes__icontains=search)
+        )
+    if category:
+        queryset = queryset.filter(category__iexact=category)
+    if tag:
+        queryset = queryset.filter(tags__icontains=tag)
+    if folder:
+        queryset = queryset.filter(folder__iexact=folder)
+    if is_favorite is not None:
+        is_fav = is_favorite.lower() in ("true", "1", "yes")
+        queryset = queryset.filter(is_favorite=is_fav)
+    if is_archived is not None:
+        is_arch = is_archived.lower() in ("true", "1", "yes")
+        queryset = queryset.filter(is_archived=is_arch)
+
+    return queryset
+
+
 class BookmarkSiteListCreateView(generics.ListCreateAPIView):
     serializer_class = BookmarkSiteSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
     def get_queryset(self):
-        return visible_bookmarks(self.request.user)
+        queryset = visible_bookmarks(self.request.user)
+        return _apply_filters(queryset, self.request)
 
     def perform_create(self, serializer):
         try:
@@ -64,7 +96,14 @@ class BookmarkSiteDetailView(generics.RetrieveUpdateDestroyAPIView):
     ]
 
     def get_queryset(self):
-        return visible_bookmarks(self.request.user)
+        user = self.request.user
+        if user and user.is_authenticated:
+            # Authenticated users can see all bookmarks (permission class handles authorization)
+            queryset = BookmarkSite.objects.all()
+        else:
+            # Anonymous users only see shared bookmarks
+            queryset = visible_bookmarks(user)
+        return _apply_filters(queryset, self.request)
 
     def perform_update(self, serializer):
         try:

@@ -23,6 +23,7 @@ const TodayTasksView = () => import('@/views/tasks/TodayTasks.vue')
 const TasksCalendar = () => import('@/views/tasks/TasksCalendar.vue')
 const SocialView = () => import('@/views/social/SocialView.vue')
 const SocialPeopleView = () => import('@/views/social/SocialPeopleView.vue')
+const SocialMessagesView = () => import('@/views/social/SocialMessagesView.vue')
 const NotificationsView = () => import('@/views/notifications/NotificationsView.vue')
 const MyProgressView = () => import('@/views/core/MyProgress.vue')
 const JobsView = () => import('@/views/jobs/JobsView.vue')
@@ -239,7 +240,18 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     { path: '/social', name: 'social', component: SocialPeopleView, meta: { requiresAuth: true } },
-    { path: '/social/discover', name: 'social-discover', component: SocialView, meta: { requiresAuth: true } },
+    {
+      path: '/social/discover',
+      name: 'social-discover',
+      component: SocialView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/social/messages',
+      name: 'social-messages',
+      component: SocialMessagesView,
+      meta: { requiresAuth: true },
+    },
     {
       path: '/notifications',
       name: 'notifications',
@@ -337,6 +349,11 @@ const router = createRouter({
       name: 'automation_TaskEditor',
       component: TaskEditor,
       meta: { requiresAuth: true },
+    },
+    {
+      path: '/websites-bookmark',
+      name: 'websites-bookmark',
+      component: () => import('@/views/websites_bookmark/websites_bookmark.vue'),
     },
     //////////////////////////////////////////////////
     ////////////////////// 404 ///////////////////////

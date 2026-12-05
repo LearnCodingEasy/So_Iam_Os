@@ -184,9 +184,9 @@ CORS_EXPOSE_HEADERS = ['Content-Type', 'X-CSRFToken']
 
 
 # 🧪 Development Debugging
-print(f"✅ Settings loaded Django")
-# print(f"✅ AUTH_USER_MODEL: {AUTH_USER_MODEL}")
-print(f"✅ SOCIALACCOUNT_ADAPTER: {SOCIALACCOUNT_ADAPTER}")
+print("Settings loaded Django")
+# print(f"AUTH_USER_MODEL: {AUTH_USER_MODEL}")
+print(f"SOCIALACCOUNT_ADAPTER: {SOCIALACCOUNT_ADAPTER}")
 
 
 # 1️⃣ Django_Core
