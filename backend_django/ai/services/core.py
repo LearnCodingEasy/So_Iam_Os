@@ -36,6 +36,8 @@ class AIFallbackChainService:
         task_type="chat",
         conversation=None,
         idempotency_key="",
+        metadata=None,
+        fallback_providers=None,
         fallback_enabled=True,
         model_is_explicit=True,
     ):
@@ -58,6 +60,40 @@ class AIFallbackChainService:
             raise ValueError(
                 "AI messages must contain a valid role and non-empty text content."
             )
+
+        from .task_types import normalize_task_type
+        task_type = normalize_task_type(task_type)
+        metadata = dict(metadata or {})
+        fallback_providers = fallback_providers
+        if user is not None and getattr(user, "is_authenticated", False):
+            try:
+                from .agent_selector import AgentSelector
+                explicit_override = bool(metadata.get("explicit_provider_override"))
+                selection = AgentSelector.select(
+                    user=user,
+                    provider=preferred_provider if explicit_override else None,
+                    model=model if explicit_override else None,
+                    task_type=task_type,
+                )
+                # Respect the user's global fallback kill-switch even when no task
+                # override exists. Task-specific policy may narrow this further.
+                fallback_enabled = bool(fallback_enabled and selection.fallback_enabled)
+                # A task policy supersedes the general user default; explicit request
+                # overrides remain subject to the task's allowed-provider list.
+                if selection.policy_source == "user_task_policy":
+                    previous_provider = str(preferred_provider or "").strip().lower()
+                    preferred_provider = selection.provider
+                    if selection.model:
+                        model = selection.model
+                    elif previous_provider and previous_provider != selection.provider:
+                        model = None
+                    fallback_providers = selection.fallback_providers
+                    metadata.update({"routing_policy_source": selection.policy_source,
+                                     "routing_task_type": task_type})
+            except ValueError:
+                raise
+            except Exception:
+                logger.exception("Task routing policy resolution failed; preserving legacy provider selection")
 
         ordered = []
         preferred = str(preferred_provider or "").strip().lower()
@@ -85,8 +121,16 @@ class AIFallbackChainService:
             priority_rows.append((priority, provider_name))
         priority_rows.sort()
         if fallback_enabled:
-            ordered.extend(name for _, name in priority_rows if name not in ordered)
-            ordered.extend(name for name in cls.PROVIDER_ORDER if name not in ordered)
+            if fallback_providers is not None:
+                ordered.extend(
+                    str(name).strip().lower()
+                    for name in fallback_providers
+                    if str(name).strip().lower() in {"ollama", "openai", "openrouter", "gemini", "deepseek"}
+                    and str(name).strip().lower() not in ordered
+                )
+            else:
+                ordered.extend(name for _, name in priority_rows if name not in ordered)
+                ordered.extend(name for name in cls.PROVIDER_ORDER if name not in ordered)
 
         env_keys = {
             "openai": ("OPENAI_API_KEY",),
@@ -125,7 +169,7 @@ class AIFallbackChainService:
                     provider=preferred_provider or "",
                     model=model or "",
                     task_type=task_type,
-                    metadata={"requested_provider": preferred_provider or ""},
+                    metadata={"requested_provider": preferred_provider or "", **(metadata or {})},
                     idempotency_key=idempotency_key or "",
                 )
             except Exception:
@@ -307,13 +351,41 @@ class AIFallbackChainService:
         temperature=None,
         max_tokens=None,
         *,
+        task_type="chat",
+        metadata=None,
+        fallback_providers=None,
         fallback_enabled=True,
         timeout_seconds=None,
         model_is_explicit=True,
     ):
-        """Stream from the preferred provider, falling back only before output starts."""
+        """Stream from the task-selected provider, falling back only before output starts."""
         from ..models import AIProviderCredential
         from ..providers import get_ai_provider
+        from .task_types import normalize_task_type
+        task_type = normalize_task_type(task_type)
+        metadata = dict(metadata or {})
+        if user is not None and getattr(user, "is_authenticated", False):
+            try:
+                from .agent_selector import AgentSelector
+                selection = AgentSelector.select(
+                    user=user,
+                    provider=preferred_provider if metadata.get("explicit_provider_override") else None,
+                    model=model if metadata.get("explicit_provider_override") else None,
+                    task_type=task_type,
+                )
+                fallback_enabled = bool(fallback_enabled and selection.fallback_enabled)
+                if selection.policy_source == "user_task_policy":
+                    previous_provider = str(preferred_provider or "").strip().lower()
+                    preferred_provider = selection.provider
+                    if selection.model:
+                        model = selection.model
+                    elif previous_provider and previous_provider != selection.provider:
+                        model = None
+                    fallback_providers = selection.fallback_providers
+            except ValueError:
+                raise
+            except Exception:
+                logger.exception("Streaming task policy resolution failed; preserving legacy selection")
 
         preferred = str(preferred_provider or "").strip().lower()
         ordered = [preferred] if preferred else []
@@ -327,6 +399,8 @@ class AIFallbackChainService:
             }
 
         if fallback_enabled:
+            if fallback_providers is not None:
+                ordered.extend(name for name in fallback_providers if name not in ordered)
             priority_rows = []
             for provider_name, credential in credentials.items():
                 metadata = credential.metadata or {}
@@ -338,8 +412,9 @@ class AIFallbackChainService:
                     priority = 100
                 priority_rows.append((priority, provider_name))
             priority_rows.sort()
-            ordered.extend(name for _, name in priority_rows if name not in ordered)
-            ordered.extend(name for name in cls.PROVIDER_ORDER if name not in ordered)
+            if fallback_providers is None:
+                ordered.extend(name for _, name in priority_rows if name not in ordered)
+                ordered.extend(name for name in cls.PROVIDER_ORDER if name not in ordered)
 
         env_keys = {
             "openai": ("OPENAI_API_KEY",),
@@ -444,13 +519,20 @@ class AIContextBuilder:
     def build(self):
         context = {"user_id": self.user.pk,
                    "user_name": getattr(self.user, "full_name", "")}
+        # Domain apps own their records and permissions; AI consumes only bounded provider output.
+        from .context_provider import ContextProviderRegistry
+        from knowledge.services.ai_context_provider import KnowledgeContextProvider
+        from memory.services.ai_context_provider import MemoryContextProvider
+        from projects.services.ai_context_provider import ProjectContextProvider
+        registry = ContextProviderRegistry({
+            "knowledge": KnowledgeContextProvider(),
+            "memory": MemoryContextProvider(),
+            "projects": ProjectContextProvider(),
+        })
         try:
-            from knowledge.models import KnowledgeItem
-            knowledge = KnowledgeItem.objects.filter(
-                user=self.user, is_archived=False).order_by("-updated_at")[:self.max_items]
-            context["knowledge"] = [
-                {"id": x.id, "title": x.title, "type": x.knowledge_type, "content": x.content[:1500]} for x in knowledge]
+            context["knowledge"] = registry.get("knowledge", user=self.user, purpose="chat", limit=self.max_items, max_chars=1500)
         except Exception:
+            logger.exception("Knowledge context provider failed for user=%s", self.user.pk)
             context["knowledge"] = []
         try:
             from goals.models import Goal
@@ -483,10 +565,9 @@ class AIContextBuilder:
             context["learning_goals"] = []
             context["learning_paths"] = []
         try:
-            from memory.models import MemoryItem
-            context["memory"] = [{"id": x.id, "type": x.type, "key": x.key, "content": x.content[:1000], "importance": x.importance}
-                                 for x in MemoryItem.objects.filter(user=self.user, is_active=True).order_by("-importance", "-updated_at")[:self.max_items]]
+            context["memory"] = registry.get("memory", user=self.user, purpose="memory_recall", limit=self.max_items, max_chars=1000)
         except Exception:
+            logger.exception("Memory context provider failed for user=%s", self.user.pk)
             context["memory"] = []
         try:
             from jobs_opportunity.models import JobOpportunity
@@ -495,10 +576,9 @@ class AIContextBuilder:
         except Exception:
             context["job_opportunities"] = []
         try:
-            from projects.models import Project
-            context["projects"] = [{"id": x.id, "title": x.title, "status": x.status, "description": x.description[:500]}
-                                   for x in Project.objects.filter(user=self.user).order_by("-updated_at")[:10]]
+            context["projects"] = registry.get("projects", user=self.user, purpose="project_planning", limit=min(self.max_items, 10), max_chars=500)
         except Exception:
+            logger.exception("Project context provider failed for user=%s", self.user.pk)
             context["projects"] = []
         return context
 
@@ -625,7 +705,7 @@ class AIService:
             path_title=plan.get("path_title") or None, path_description=plan.get("path_description", ""), topics=plan.get("topics") or [],
         )
 
-    def chat(self, message, conversation_id=None, provider=None, model="", idempotency_key="", system_prompt="", temperature=None, max_tokens=None):
+    def chat(self, message, conversation_id=None, provider=None, model="", idempotency_key="", system_prompt="", temperature=None, max_tokens=None, task_type="chat", metadata=None):
         if idempotency_key:
             from ..models import AIExecution
             existing = AIExecution.objects.filter(
@@ -681,6 +761,10 @@ class AIService:
         if system_prompt and messages and messages[0].get("role") == "system":
             messages[0]["content"] = system_prompt.strip()[:8000]
 
+        supplied_metadata = dict(metadata or {})
+        explicit_provider_override = supplied_metadata.get(
+            "explicit_provider_override", bool(provider)
+        )
         try:
             result = AIFallbackChainService.generate_completion(
                 messages=messages,
@@ -689,9 +773,12 @@ class AIService:
                 model=selected_model or None,
                 temperature=temperature if temperature is not None else (profile.temperature if profile else config.temperature),
                 max_tokens=max_tokens if max_tokens is not None else (profile.max_tokens if profile else None),
-                task_type="chat",
+                task_type=task_type,
                 conversation=conversation,
                 idempotency_key=idempotency_key or "",
+                metadata={**supplied_metadata, "source_app": supplied_metadata.get("source_app", "ai"),
+                          "source_action": supplied_metadata.get("source_action", "chat"),
+                          "explicit_provider_override": bool(explicit_provider_override)},
                 fallback_enabled=config.fallback_enabled,
                 model_is_explicit=bool(model),
             )

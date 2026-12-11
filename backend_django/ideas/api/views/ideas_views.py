@@ -116,6 +116,8 @@ class IdeaViewSet(viewsets.ModelViewSet):
                 temperature=0.2,
                 max_tokens=1600,
                 idempotency_key=f"idea-analysis-{idea.pk}-{idea.updated_at.timestamp()}",
+                task_type="idea_analysis",
+                metadata={"source_app": "ideas", "source_action": "analysis_proposal"},
             )
             proposal = IdeaService.parse_ai_json(result["assistant_message"].content)
         except AIError as exc:

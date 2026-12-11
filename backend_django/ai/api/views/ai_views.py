@@ -35,6 +35,14 @@ class AIChatView(APIView):
                 system_prompt=data.get("system_prompt", ""),
                 temperature=data.get("temperature"),
                 max_tokens=data.get("max_tokens"),
+                task_type=data.get("task_type", "chat"),
+                metadata={
+                    "source_app": "ai",
+                    "source_action": "chat_api",
+                    "explicit_provider_override": bool(data.get("provider"))
+                    and not data.get("use_task_routing", False),
+                    "use_task_routing": bool(data.get("use_task_routing", False)),
+                },
             )
         except AIError as exc:
             error_code = getattr(exc, "category", "ai_error")
@@ -187,6 +195,15 @@ class AIProviderTestView(APIView):
     """Verify both provider connectivity and an actual model generation."""
     permission_classes = [IsAuthenticated]
 
+    @staticmethod
+    def credential_status_for_error(exc):
+        # A network/model/quota failure is not proof that a saved secret is bad.
+        return (
+            "invalid"
+            if getattr(exc, "category", "") == "authentication"
+            else "needs_review"
+        )
+
     def post(self, request, provider):
         serializer = AIProviderTestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -224,9 +241,10 @@ class AIProviderTestView(APIView):
             })
         except AIError as exc:
             from django.utils import timezone
+            credential_status = self.credential_status_for_error(exc)
             AIProviderCredential.objects.filter(
                 user=request.user, provider=provider
-            ).update(status="invalid", last_validated_at=timezone.now())
+            ).update(status=credential_status, last_validated_at=timezone.now())
             return Response({
                 "success": False,
                 "provider": provider,
@@ -486,6 +504,9 @@ class AIAgentSelectView(APIView):
             "provider": selection.provider,
             "model": selection.model,
             "reason": selection.reason,
+            "task_type": selection.task_type,
+            "fallback_providers": list(selection.fallback_providers),
+            "policy_source": selection.policy_source,
         })
 
 
@@ -714,6 +735,9 @@ class AITopicChatView(APIView):
                 messages=messages, user=request.user,
                 preferred_provider=provider_name, model=model or None,
                 temperature=0.4, max_tokens=3000,
+                task_type="learning_tutor",
+                metadata={"source_app": "learning", "source_action": "topic_tutor",
+                          "topic_id": topic.pk},
             )
         except AIError as exc:
             if created_conversation:
@@ -879,8 +903,8 @@ class AIChatStreamView(APIView):
                         conversation=conversation,
                         provider=selected_provider or "",
                         model=selected_model,
-                        task_type="chat_stream",
-                        metadata={"requested_provider": selected_provider or ""},
+                        task_type=data.get("task_type", "chat"),
+                        metadata={"requested_provider": selected_provider or "", "source_app": "ai", "source_action": "chat_stream", "explicit_provider_override": bool(data.get("provider")) and not data.get("use_task_routing", False), "use_task_routing": bool(data.get("use_task_routing", False))},
                         idempotency_key=idempotency_key,
                     )
                 except Exception:
@@ -893,6 +917,10 @@ class AIChatStreamView(APIView):
                     model=selected_model or None,
                     temperature=data.get("temperature") if data.get("temperature") is not None else settings_obj.temperature,
                     max_tokens=data.get("max_tokens"),
+                    task_type=data.get("task_type", "chat"),
+                    metadata={"source_app": "ai", "source_action": "chat_stream",
+                              "explicit_provider_override": bool(data.get("provider")) and not data.get("use_task_routing", False),
+                              "use_task_routing": bool(data.get("use_task_routing", False))},
                     fallback_enabled=settings_obj.fallback_enabled,
                     timeout_seconds=settings_obj.timeout_seconds,
                     model_is_explicit=bool(data.get("model")),
@@ -995,7 +1023,12 @@ class AIChatStreamView(APIView):
                 if is_new_conversation and not persisted:
                     conversation.delete()
                 safe_error = str(exc) if isinstance(exc, AIError) else "AI streaming failed unexpectedly."
-                yield f"event: error\ndata: {json.dumps({'error': safe_error}, ensure_ascii=False)}\n\n"
+                error_payload = {
+                    "error": safe_error,
+                    "error_code": getattr(exc, "category", "stream_error"),
+                    "retryable": bool(getattr(exc, "retryable", False)),
+                }
+                yield f"event: error\ndata: {json.dumps(error_payload, ensure_ascii=False)}\n\n"
 
         response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"

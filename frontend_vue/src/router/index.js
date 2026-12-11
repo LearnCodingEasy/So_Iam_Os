@@ -354,6 +354,7 @@ const router = createRouter({
       path: '/websites-bookmark',
       name: 'websites-bookmark',
       component: () => import('@/views/websites_bookmark/websites_bookmark.vue'),
+      meta: { requiresAuth: true },
     },
     //////////////////////////////////////////////////
     ////////////////////// 404 ///////////////////////

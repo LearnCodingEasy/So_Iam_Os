@@ -73,6 +73,8 @@ class DailyTaskGenerationService:
                 model=selected_model or None,
                 temperature=0.3,
                 max_tokens=2500,
+                task_type="task_generation",
+                metadata={"source_app": "tasks", "source_action": "daily_generation"},
             )
             text = result["content"].strip(); match = re.search(r"\{.*\}", text, re.S)
             data = json.loads(match.group(0) if match else text)

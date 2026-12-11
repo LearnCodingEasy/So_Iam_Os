@@ -34,6 +34,8 @@ class AISettings(models.Model):
     temperature = models.FloatField(default=0.7)
     timeout_seconds = models.PositiveIntegerField(default=35)
     fallback_enabled = models.BooleanField(default=True)
+    # Per-task routing overrides; provider names and task types are validated by AgentSelector.
+    task_routing_policies = models.JSONField(default=dict, blank=True)
     max_context_tokens = models.PositiveIntegerField(default=6000)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

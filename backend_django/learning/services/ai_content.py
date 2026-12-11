@@ -71,6 +71,8 @@ class LearningTopicAIContentService:
             model=self.model or None,
             temperature=0.3,
             max_tokens=5000,
+            task_type="learning_content",
+            metadata={"source_app": "learning", "source_action": "content_generation"},
         )
 
         payload = self._parse_json(

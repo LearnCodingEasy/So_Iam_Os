@@ -54,7 +54,7 @@ class TransactionViewSet(Owned):
             + json.dumps(dashboard(request.user), default=str, ensure_ascii=False)
         )
         try:
-            result = AIService(request.user).chat(prompt)
+            result = AIService(request.user).chat(prompt, task_type="finance_analysis", metadata={"source_app": "personal_finance", "source_action": "transaction_insights"})
             return Response({
                 "disclaimer": "Informational planning assistance only; not licensed financial advice.",
                 "provider": result.get("provider"),

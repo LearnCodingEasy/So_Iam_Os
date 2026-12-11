@@ -6,7 +6,13 @@
         <h1>مركز التحكم بالذكاء الاصطناعي</h1>
         <p>إدارة المزودين والمفاتيح والنماذج، واستخدام نفس إعدادات AI في تطبيقات النظام.</p>
       </div>
-      <Tag :value="settings.preferred_provider || 'ollama'" severity="info" />
+      <div class="header-status">
+        <Tag :value="settings.preferred_provider || 'ollama'" severity="info" />
+        <Tag
+          :value="engineSettings.fallback_enabled ? 'Fallback ON' : 'Fallback OFF'"
+          :severity="engineSettings.fallback_enabled ? 'success' : 'secondary'"
+        />
+      </div>
     </header>
 
     <section class="provider-grid">
@@ -23,7 +29,7 @@
               optionValue="value"
               placeholder="اختر المزود"
               class="w-full"
-              @change="loadModels"
+              @change="loadModels()"
             />
             <label for="ai-base-url">Base URL (اختياري)</label>
             <InputText
@@ -59,6 +65,10 @@
             />
             <label for="ai-priority">أولوية المزود</label>
             <InputText id="ai-priority" v-model="priority" inputmode="numeric" class="w-full" />
+            <div class="setting-toggle">
+              <Checkbox v-model="providerEnabled" inputId="provider-enabled" binary />
+              <label for="provider-enabled">السماح باستخدام هذا المزود في التوجيه</label>
+            </div>
             <small v-if="errors.priority" class="field-error">{{ errors.priority }}</small>
             <div class="provider-actions">
               <Button
@@ -114,20 +124,24 @@
             <div v-for="item in providerRows" :key="item.provider" class="provider-row">
               <div>
                 <strong>{{ providerLabel(item.provider) }}</strong>
-                <small>{{
-                  item.has_api_key
-                    ? 'مفتاح محفوظ'
-                    : item.provider === 'ollama'
-                      ? 'مزود محلي'
-                      : 'لا يوجد مفتاح مستخدم'
-                }}</small>
+                <small>{{ providerHealthLabel(item) }} · الأولوية {{ item.priority ?? 100 }}</small>
               </div>
               <div class="provider-tags">
                 <Tag v-if="item.is_default" value="افتراضي" severity="success" />
                 <Tag
-                  :value="item.has_api_key || item.provider === 'ollama' ? 'مهيأ' : 'غير مهيأ'"
+                  :value="item.enabled === false ? 'موقوف' : 'مسموح بالتوجيه'"
+                  :severity="item.enabled === false ? 'secondary' : 'info'"
+                />
+                <Tag
+                  :value="
+                    credentialFor(item.provider)?.status === 'valid'
+                      ? 'تم التحقق'
+                      : item.has_api_key
+                        ? 'غير مختبر'
+                        : 'غير مُعد'
+                  "
                   :severity="
-                    item.has_api_key || item.provider === 'ollama' ? 'success' : 'secondary'
+                    credentialFor(item.provider)?.status === 'valid' ? 'success' : 'secondary'
                   "
                 />
                 <Button
@@ -147,10 +161,163 @@
       </Card>
     </section>
 
+    <section class="engine-settings-grid">
+      <Card class="engine-settings-card">
+        <template #title>سياسات محرك الذكاء الاصطناعي</template>
+        <template #content>
+          <div class="engine-settings-form">
+            <div class="setting-toggle">
+              <Checkbox
+                v-model="engineSettings.fallback_enabled"
+                inputId="fallback-enabled"
+                binary
+              />
+              <label for="fallback-enabled">تفعيل Fallback Chain</label>
+              <Tag
+                :value="engineSettings.fallback_enabled ? 'مفعّل' : 'متوقف'"
+                :severity="engineSettings.fallback_enabled ? 'success' : 'secondary'"
+              />
+            </div>
+            <small
+              >عند الإيقاف، لن ينتقل النظام تلقائيًا إلى مزود آخر. سياسة إعادة المحاولة تظل
+              مستقلة.</small
+            >
+            <div class="setting-toggle">
+              <Checkbox v-model="engineSettings.context_enabled" inputId="context-enabled" binary />
+              <label for="context-enabled">تفعيل بناء السياق</label>
+            </div>
+            <div class="setting-toggle">
+              <Checkbox
+                v-model="engineSettings.streaming_enabled"
+                inputId="streaming-enabled"
+                binary
+              />
+              <label for="streaming-enabled">تفعيل Streaming</label>
+            </div>
+            <label for="ai-temperature">Temperature</label>
+            <InputText
+              id="ai-temperature"
+              v-model.number="engineSettings.temperature"
+              type="number"
+              min="0"
+              max="2"
+              step="0.1"
+            />
+            <label for="ai-timeout">Timeout بالثواني</label>
+            <InputText
+              id="ai-timeout"
+              v-model.number="engineSettings.timeout_seconds"
+              type="number"
+              min="3"
+              max="300"
+            />
+            <label for="ai-context-tokens">أقصى Context Tokens</label>
+            <InputText
+              id="ai-context-tokens"
+              v-model.number="engineSettings.max_context_tokens"
+              type="number"
+              min="256"
+            />
+            <Button
+              label="حفظ سياسات المحرك"
+              icon="pi pi-save"
+              :loading="savingEngineSettings"
+              @click="saveEngineSettings"
+            />
+          </div>
+        </template>
+      </Card>
+
+      <Card class="engine-settings-card">
+        <template #title>توجيه المهام Task Routing</template>
+        <template #content>
+          <div class="engine-settings-form">
+            <label for="task-type">نوع المهمة</label>
+            <Select
+              id="task-type"
+              v-model="selectedTaskType"
+              :options="taskTypeOptions"
+              optionLabel="label"
+              optionValue="value"
+              class="w-full"
+            />
+            <div class="setting-toggle">
+              <Checkbox v-model="taskFallbackEnabled" inputId="task-policy-enabled" binary />
+              <label for="task-policy-enabled">السماح بالـ Fallback لهذه المهمة</label>
+            </div>
+            <label for="task-primary-provider">المزود الأساسي للمهمة</label>
+            <Select
+              id="task-primary-provider"
+              v-model="taskPrimaryProvider"
+              :options="providerOptions"
+              optionLabel="label"
+              optionValue="value"
+              class="w-full"
+            />
+            <label for="task-fallback-providers">مزودو Fallback بالترتيب</label>
+            <MultiSelect
+              id="task-fallback-providers"
+              v-model="taskFallbackProviders"
+              :options="providerOptions.filter((item) => item.value !== taskPrimaryProvider)"
+              optionLabel="label"
+              optionValue="value"
+              display="chip"
+              class="w-full"
+              placeholder="اختر البدائل"
+            />
+            <label for="task-model">موديل مفضل للمهمة (اختياري)</label>
+            <InputText
+              id="task-model"
+              v-model="taskPreferredModel"
+              placeholder="اتركه فارغًا لاستخدام الموديل الافتراضي"
+            />
+            <Button
+              label="حفظ سياسة المهمة"
+              icon="pi pi-check"
+              :loading="savingTaskPolicy"
+              @click="saveTaskPolicy"
+            />
+            <small
+              >يتم حفظ السياسة في AISettings.task_routing_policies، وتُطبق فقط على أنواع المهام التي
+              يدعمها Backend.</small
+            >
+          </div>
+        </template>
+      </Card>
+    </section>
+
     <section class="ai-workspace-grid">
       <Card>
         <template #title>المحادثة</template>
         <template #content>
+          <div class="conversation-toolbar">
+            <Select
+              v-model="activeConversationId"
+              :options="conversationOptions"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="محادثة جديدة"
+              class="conversation-select"
+              @change="selectConversation"
+            />
+            <div class="conversation-actions">
+              <Button
+                label="محادثة جديدة"
+                icon="pi pi-plus"
+                severity="secondary"
+                outlined
+                @click="startNewConversation"
+              />
+              <Button
+                v-if="activeConversationId"
+                label="أرشفة"
+                icon="pi pi-inbox"
+                severity="secondary"
+                text
+                @click="archiveConversation"
+              />
+            </div>
+          </div>
           <div class="messages">
             <div v-for="m in messages" :key="m.id" :class="['message', m.role]">
               <small
@@ -164,13 +331,23 @@
           </div>
           <div class="composer">
             <Textarea v-model="prompt" rows="4" placeholder="اكتب طلبك..." />
-            <Button
-              label="إرسال"
-              icon="pi pi-send"
-              :loading="sending"
-              :disabled="!prompt.trim()"
-              @click="send"
-            />
+            <div class="composer-actions">
+              <Button
+                label="إرسال"
+                icon="pi pi-send"
+                :loading="sending"
+                :disabled="!prompt.trim() || sending"
+                @click="send"
+              />
+              <Button
+                v-if="sending"
+                label="إيقاف التوليد"
+                icon="pi pi-stop"
+                severity="danger"
+                outlined
+                @click="cancelGeneration"
+              />
+            </div>
           </div>
         </template>
       </Card>
@@ -215,11 +392,22 @@
         </template>
       </Card>
     </section>
+
+    <section class="ai-operations-embedded">
+      <div class="operations-heading">
+        <div>
+          <span class="eyebrow">OBSERVABILITY & GOVERNANCE</span>
+          <h2>مراقبة وتشغيل محرك AI</h2>
+          <p>الاستهلاك والتكلفة والتنفيذات والميزانيات وسير العمل والتدقيق والتشخيص.</p>
+        </div>
+      </div>
+      <AIOperationsView />
+    </section>
   </main>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { gsap } from 'gsap'
 import { useForm } from 'vee-validate'
@@ -234,8 +422,11 @@ import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Textarea from 'primevue/textarea'
 import InputText from 'primevue/inputtext'
+import Checkbox from 'primevue/checkbox'
+import MultiSelect from 'primevue/multiselect'
+import AIOperationsView from './AIOperationsView.vue'
 import MarkdownRenderer from '@/components/ai/MarkdownRenderer.vue'
-import { sendMessage } from '@/services/AI/Ai'
+import { sendMessage, streamMessage } from '@/services/AI/Ai'
 import {
   approveLearningPlan,
   deleteCredential,
@@ -249,6 +440,10 @@ import {
   updateAISettings,
   getTaskStatus,
   startLearningPlanAsync,
+  listAIConversations,
+  createAIConversation,
+  getAIConversation,
+  setAIConversationAction,
 } from '@/services/AI/aiControl'
 
 const { locale } = useI18n()
@@ -277,6 +472,7 @@ const planPrompt = ref('')
 const plan = ref(null)
 const taskStatus = ref(null)
 const sending = ref(false)
+const streamController = ref(null)
 const generating = ref(false)
 const asyncGenerating = ref(false)
 const approving = ref(false)
@@ -284,6 +480,53 @@ const savingCredential = ref(false)
 const savingSettings = ref(false)
 const testingProvider = ref(false)
 const loadingModels = ref(false)
+const savingEngineSettings = ref(false)
+const savingTaskPolicy = ref(false)
+const providerEnabled = ref(true)
+const providerTestResults = ref({})
+const engineSettings = ref({
+  fallback_enabled: true,
+  context_enabled: true,
+  streaming_enabled: true,
+  temperature: 0.7,
+  timeout_seconds: 35,
+  max_context_tokens: 6000,
+  task_routing_policies: {},
+})
+const taskTypeOptions = [
+  'chat',
+  'agent_plan',
+  'agent_step',
+  'workflow_plan',
+  'tool_design',
+  'tool_evaluation',
+  'codex_analysis',
+  'goal_plan',
+  'goal_coach',
+  'idea_analysis',
+  'job_analysis',
+  'job_cover_letter',
+  'learning_content',
+  'learning_tutor',
+  'finance_analysis',
+  'task_generation',
+  'knowledge_synthesis',
+  'memory_recall',
+  'project_planning',
+].map((value) => ({ value, label: value.replaceAll('_', ' ') }))
+const selectedTaskType = ref('chat')
+const taskPrimaryProvider = ref('ollama')
+const taskFallbackProviders = ref([])
+const taskPreferredModel = ref('')
+const taskFallbackEnabled = ref(true)
+const conversations = ref([])
+const activeConversationId = ref(null)
+const conversationOptions = computed(() =>
+  conversations.value.map((item) => ({
+    value: item.id,
+    label: item.title || `محادثة #${item.id}`,
+  })),
+)
 
 const credentialSchema = toTypedSchema(
   z.object({
@@ -310,19 +553,69 @@ const credentialStatus = computed(() =>
   credentials.value.some((item) => item.provider === selectedProvider.value && item.has_api_key),
 )
 
+function syncProviderConfiguration(provider = selectedProvider.value) {
+  const saved = credentials.value.find((item) => item.provider === provider)
+  if (!saved) {
+    baseUrl.value = ''
+    model.value = ''
+    priority.value = 100
+    providerEnabled.value = true
+    if (settings.value.preferred_provider !== provider) selectedModel.value = ''
+    return
+  }
+  baseUrl.value = saved.base_url || ''
+  model.value = saved.model || ''
+  priority.value = saved.priority ?? 100
+  providerEnabled.value = saved.enabled !== false
+  if (saved.model) selectedModel.value = saved.model
+  else if (settings.value.preferred_provider !== provider) selectedModel.value = ''
+}
+
+function loadTaskPolicy(taskType = selectedTaskType.value) {
+  const policy = engineSettings.value.task_routing_policies?.[taskType] || {}
+  taskPrimaryProvider.value = policy.primary_provider || selectedProvider.value || 'ollama'
+  taskFallbackEnabled.value = policy.enabled !== false
+  taskFallbackProviders.value = Array.isArray(policy.fallback_providers)
+    ? [...policy.fallback_providers]
+    : []
+  taskPreferredModel.value = policy.model_overrides?.[taskPrimaryProvider.value] || ''
+}
+
 function providerLabel(provider) {
   return providerOptions.find((item) => item.value === provider)?.label || provider
+}
+
+function credentialFor(provider) {
+  return credentials.value.find((item) => item.provider === provider) || null
+}
+
+function providerHealthLabel(item) {
+  const tested = providerTestResults.value[item.provider]
+  if (tested === true) return 'اتصال وتوليد تم التحقق منهما'
+  if (tested === false) return 'فشل آخر اختبار اتصال/توليد'
+  const credential = credentialFor(item.provider)
+  if (credential?.status === 'valid') return 'تم التحقق سابقًا من بيانات الاعتماد'
+  if (item.has_api_key) return 'مفتاح محفوظ — لم يتم التحقق من الاتصال'
+  return item.provider === 'ollama'
+    ? 'مزود محلي — لم يتم التحقق من الاتصال'
+    : 'لا يوجد مفتاح مستخدم محفوظ'
 }
 
 async function refreshProviderData() {
   const [savedCredentials, providers] = await Promise.all([getCredentials(), listAIProviders()])
   credentials.value = savedCredentials
   providerRows.value = providers.providers || []
+  syncProviderConfiguration()
 }
 
 async function load() {
   try {
     settings.value = await getAISettings()
+    engineSettings.value = {
+      ...engineSettings.value,
+      ...settings.value,
+      task_routing_policies: settings.value.task_routing_policies || {},
+    }
     selectedProvider.value = settings.value.preferred_provider || 'ollama'
     selectedModel.value = settings.value.preferred_model || ''
     gsap.fromTo(
@@ -331,7 +624,8 @@ async function load() {
       { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' },
     )
     await refreshProviderData()
-    await loadModels()
+    loadTaskPolicy()
+    await Promise.all([loadModels(), refreshConversations()])
   } catch (error) {
     providerMessage.value = {
       severity: 'error',
@@ -350,6 +644,7 @@ const saveProviderCredential = handleSubmit(async (values) => {
       base_url: values.baseUrl,
       model: values.model || selectedModel.value,
       priority: values.priority,
+      enabled: providerEnabled.value,
     }
     if (values.apiKey.trim()) credentialPayload.api_key = values.apiKey.trim()
     await saveCredential(credentialPayload)
@@ -371,6 +666,7 @@ const saveProviderCredential = handleSubmit(async (values) => {
 })
 
 async function removeCredential(provider) {
+  if (!window.confirm(`هل تريد حذف بيانات اعتماد ${providerLabel(provider)}؟`)) return
   try {
     await deleteCredential(provider)
     await refreshProviderData()
@@ -406,18 +702,21 @@ async function testProvider() {
   testingProvider.value = true
   try {
     const result = await testProviderConnection(selectedProvider.value, selectedModel.value)
-    providerMessage.value = {
-      severity: result.connected ? 'success' : 'error',
-      text: result.connected
-        ? `نجح اختبار التوليد الفعلي باستخدام ${result.model || selectedModel.value || selectedProvider.value}.`
-        : result.error || 'فشل الاتصال بالمزود.',
+    providerTestResults.value = {
+      ...providerTestResults.value,
+      [selectedProvider.value]: Boolean(result.connected && result.generation_verified !== false),
     }
-    if (result.connected)
-      modelOptions.value = (result.models || []).map((item) => ({
-        label: item.name || item.id,
-        value: item.id,
-      }))
+    providerMessage.value = {
+      severity: result.connected && result.generation_verified !== false ? 'success' : 'error',
+      text:
+        result.connected && result.generation_verified !== false
+          ? `تم التحقق من الاتصال والتوليد باستخدام ${result.model || selectedModel.value || selectedProvider.value}.`
+          : result.error || 'فشل الاتصال أو اختبار التوليد.',
+    }
+    if (result.connected) await loadModels(true)
+    await refreshProviderData()
   } catch (error) {
+    providerTestResults.value = { ...providerTestResults.value, [selectedProvider.value]: false }
     providerMessage.value = {
       severity: 'error',
       text: error?.response?.data?.error || 'فشل اختبار الاتصال.',
@@ -427,11 +726,11 @@ async function testProvider() {
   }
 }
 
-async function loadModels() {
+async function loadModels(force = false) {
   loadingModels.value = true
   modelOptions.value = []
   try {
-    const result = await getProviderModels(selectedProvider.value)
+    const result = await getProviderModels(selectedProvider.value, force)
     modelOptions.value = (result.models || []).map((item) => ({
       label: item.name || item.id,
       value: item.id,
@@ -447,34 +746,185 @@ async function loadModels() {
   }
 }
 
+async function refreshConversations() {
+  try {
+    conversations.value = await listAIConversations()
+  } catch {
+    conversations.value = []
+  }
+}
+
+async function startNewConversation() {
+  try {
+    const conversation = await createAIConversation({
+      provider: selectedProvider.value,
+      model: selectedModel.value,
+      title: '',
+    })
+    activeConversationId.value = conversation.id
+    messages.value = conversation.messages || []
+    await refreshConversations()
+  } catch (error) {
+    chatError.value = error?.response?.data?.detail || 'تعذر إنشاء محادثة جديدة.'
+  }
+}
+
+async function selectConversation() {
+  if (!activeConversationId.value) {
+    messages.value = []
+    return
+  }
+  try {
+    const conversation = await getAIConversation(activeConversationId.value)
+    if (conversation.provider) selectedProvider.value = conversation.provider
+    if (conversation.model) selectedModel.value = conversation.model
+    messages.value = conversation.messages || []
+  } catch (error) {
+    chatError.value = error?.response?.data?.detail || 'تعذر تحميل المحادثة.'
+  }
+}
+
+async function archiveConversation() {
+  if (!activeConversationId.value || !window.confirm('هل تريد أرشفة المحادثة الحالية؟')) return
+  try {
+    await setAIConversationAction(activeConversationId.value, 'archive')
+    activeConversationId.value = null
+    messages.value = []
+    await refreshConversations()
+  } catch (error) {
+    chatError.value = error?.response?.data?.detail || 'تعذر أرشفة المحادثة.'
+  }
+}
+
+async function saveEngineSettings() {
+  savingEngineSettings.value = true
+  try {
+    const payload = {
+      fallback_enabled: Boolean(engineSettings.value.fallback_enabled),
+      context_enabled: Boolean(engineSettings.value.context_enabled),
+      streaming_enabled: Boolean(engineSettings.value.streaming_enabled),
+      temperature: Number(engineSettings.value.temperature),
+      timeout_seconds: Number(engineSettings.value.timeout_seconds),
+      max_context_tokens: Number(engineSettings.value.max_context_tokens),
+      task_routing_policies: engineSettings.value.task_routing_policies || {},
+    }
+    const saved = await updateAISettings(payload)
+    engineSettings.value = { ...engineSettings.value, ...saved }
+    settings.value = { ...settings.value, ...saved }
+    providerMessage.value = { severity: 'success', text: 'تم حفظ سياسات محرك AI.' }
+  } catch (error) {
+    providerMessage.value = {
+      severity: 'error',
+      text: error?.response?.data?.detail || 'تعذر حفظ سياسات المحرك.',
+    }
+  } finally {
+    savingEngineSettings.value = false
+  }
+}
+
+async function saveTaskPolicy() {
+  savingTaskPolicy.value = true
+  try {
+    const policies = { ...(engineSettings.value.task_routing_policies || {}) }
+    const current = { ...(policies[selectedTaskType.value] || {}) }
+    const modelOverrides = { ...(current.model_overrides || {}) }
+    if (taskPreferredModel.value.trim())
+      modelOverrides[taskPrimaryProvider.value] = taskPreferredModel.value.trim()
+    else delete modelOverrides[taskPrimaryProvider.value]
+    policies[selectedTaskType.value] = {
+      ...current,
+      enabled: Boolean(taskFallbackEnabled.value),
+      primary_provider: taskPrimaryProvider.value,
+      fallback_providers: taskFallbackProviders.value.filter(
+        (name) => name !== taskPrimaryProvider.value,
+      ),
+      allowed_providers: [taskPrimaryProvider.value, ...taskFallbackProviders.value].filter(
+        (name, index, list) => list.indexOf(name) === index,
+      ),
+      model_overrides: modelOverrides,
+    }
+    const saved = await updateAISettings({ task_routing_policies: policies })
+    engineSettings.value = { ...engineSettings.value, ...saved }
+    settings.value = { ...settings.value, ...saved }
+    providerMessage.value = {
+      severity: 'success',
+      text: `تم حفظ توجيه مهمة ${selectedTaskType.value}.`,
+    }
+  } catch (error) {
+    providerMessage.value = {
+      severity: 'error',
+      text:
+        error?.response?.data?.task_routing_policies?.[0] ||
+        error?.response?.data?.detail ||
+        'تعذر حفظ سياسة المهمة.',
+    }
+  } finally {
+    savingTaskPolicy.value = false
+  }
+}
+
 async function send() {
-  if (!prompt.value.trim()) return
+  if (!prompt.value.trim() || sending.value) return
   sending.value = true
   chatError.value = ''
   const question = prompt.value.trim()
+  const userMessageId = `user-${Date.now()}`
+  const assistantMessage = {
+    id: `assistant-${Date.now()}`,
+    role: 'assistant',
+    content: '',
+    provider: selectedProvider.value,
+    model: selectedModel.value,
+  }
+  messages.value.push({ id: userMessageId, role: 'user', content: question }, assistantMessage)
+  prompt.value = ''
+  streamController.value = new AbortController()
   try {
-    const result = await sendMessage({
+    const options = {
       message: question,
-      provider: settings.value.preferred_provider,
-      model: settings.value.preferred_model,
-    })
-    messages.value.push(
-      { id: `${Date.now()}-user`, role: 'user', content: question },
-      {
-        id: `${Date.now()}-assistant`,
-        role: 'assistant',
-        content: result.message?.content || 'لم يصل رد.',
-        provider: result.message?.provider,
-        model: result.message?.model,
-      },
-    )
-    prompt.value = ''
+      conversation_id: activeConversationId.value,
+      provider: selectedProvider.value,
+      model: selectedModel.value,
+      timeoutSeconds: engineSettings.value.timeout_seconds,
+      idempotencyKey:
+        window.crypto?.randomUUID?.() || `ai-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      signal: streamController.value.signal,
+    }
+    const result = engineSettings.value.streaming_enabled
+      ? await streamMessage({
+          ...options,
+          signal: streamController.value.signal,
+          onChunk: (chunk) => {
+            assistantMessage.content += chunk
+          },
+        })
+      : await sendMessage(options)
+    activeConversationId.value = result.conversation_id || activeConversationId.value
+    assistantMessage.content = result.message?.content || assistantMessage.content || 'لم يصل رد.'
+    assistantMessage.provider =
+      result.message?.provider || result.provider || assistantMessage.provider
+    assistantMessage.model = result.message?.model || result.model || assistantMessage.model
+    await refreshConversations()
   } catch (error) {
-    chatError.value =
-      error?.response?.data?.error || 'تعذر الاتصال بمزود الذكاء الاصطناعي. راجع إعدادات المزودين.'
+    if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') {
+      chatError.value = 'تم إيقاف التوليد بناءً على طلبك.'
+      if (!assistantMessage.content) assistantMessage.content = 'تم إيقاف الاستجابة قبل اكتمالها.'
+    } else {
+      chatError.value =
+        error?.response?.data?.error ||
+        error?.message ||
+        'تعذر الاتصال بمزود الذكاء الاصطناعي. راجع إعدادات المزودين.'
+      if (!assistantMessage.content)
+        messages.value = messages.value.filter((item) => item.id !== assistantMessage.id)
+    }
   } finally {
+    streamController.value = null
     sending.value = false
   }
+}
+
+function cancelGeneration() {
+  streamController.value?.abort()
 }
 
 async function generate() {
@@ -547,11 +997,10 @@ async function approve() {
   }
 }
 
+watch(selectedProvider, (provider) => syncProviderConfiguration(provider))
+watch(selectedTaskType, (taskType) => loadTaskPolicy(taskType))
+
 onMounted(load)
 </script>
 
-<style lang="scss">
-@use '@/assets/scss/views/AIControl.scss';
-</style>
-
-<style lang="scss" src="@/assets/scss/AI/AI.scss"></style>
+<style lang="scss" src="@/assets/scss/AI/AIControl.scss"></style>

@@ -45,6 +45,8 @@ Additional user guidance: {instructions[:4000]}
             preferred_provider=preferred,
             temperature=0.3,
             max_tokens=5000,
+            task_type="goal_plan",
+            metadata={"source_app": "goals", "source_action": "plan_proposal"},
         )
         content = result.get("content", "")
         match = re.search(r"\{.*\}", content, re.S)
@@ -122,6 +124,8 @@ Additional user guidance: {instructions[:4000]}
             preferred_provider=getattr(preferences, "preferred_provider", None),
             temperature=0.4,
             max_tokens=2500,
+            task_type="goal_coach",
+            metadata={"source_app": "goals", "source_action": "coach_answer"},
         )
         return {"content": result.get("content", ""), "provider": result.get("provider", ""), "model": result.get("model", "")}
 

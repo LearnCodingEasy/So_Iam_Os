@@ -11,6 +11,8 @@ class ExecutionService:
     @staticmethod
     def start(*, user, agent="default", task_type="chat", conversation=None,
               provider="", model="", metadata=None, idempotency_key="", external_request_id=""):
+        from .task_types import normalize_task_type
+        task_type = normalize_task_type(task_type)
         if idempotency_key:
             existing = AIExecution.objects.filter(
                 user=user, idempotency_key=idempotency_key).first()

@@ -38,7 +38,8 @@ class AgentExecutor:
                 model=model or None,
                 temperature=temperature,
                 max_tokens=max_tokens,
-                task_type="agent",
+                task_type="agent_plan",
+                metadata={"source_app": "agents", "source_action": "agent_execution"},
             )
         except AIError:
             raise

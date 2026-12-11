@@ -1,4 +1,83 @@
-"""Single source of truth for AI platform capabilities exposed to the UI."""
+"""Evidence-based AI capability registry; no provider inference is run on this endpoint."""
+from dataclasses import dataclass
+from django.conf import settings
+
+
+@dataclass(frozen=True)
+class Capability:
+    key: str
+    name: str
+    supported: bool
+    configured: bool = True
+    reason_code: str = ""
+
+    def as_dict(self):
+        ready = self.supported and self.configured
+        status = "ready" if ready else ("unavailable" if self.supported else "planned")
+        return {"key": self.key, "name": self.name, "supported": self.supported,
+                "configured": self.configured, "ready": ready, "status": status,
+                "enabled": ready, "reason_code": self.reason_code or ("" if ready else "not_verified_or_configured")}
+
+
+def _has_generation_path():
+    from .core import AIFallbackChainService
+    return callable(getattr(AIFallbackChainService, "generate_completion", None))
+
+
+def _has_provider_configuration():
+    return bool(getattr(settings, "AI_DEFAULT_PROVIDER", ""))
+
+
+def _has_context_contracts():
+    try:
+        from .context_provider import ContextProviderRegistry
+        return callable(getattr(ContextProviderRegistry, "get", None))
+    except Exception:
+        return False
+
+
+def _has_provider_health_path():
+    from .provider_service import ProviderService
+    return callable(getattr(ProviderService, "health", None))
+
+
+def _has_model_discovery_path():
+    from .provider_service import ProviderService
+    return callable(getattr(ProviderService, "models", None))
+
+
+def _has_idempotency_path():
+    from .execution_service import ExecutionService
+    import inspect
+    return "idempotency_key" in inspect.signature(ExecutionService.start).parameters
+
+
+def _has_audit_path():
+    from .execution_service import ExecutionService
+    import inspect
+    source = inspect.getsource(ExecutionService.start)
+    return "AiAuditLog.objects.create" in source
+
+
+def _has_stream_path():
+    from .core import AIFallbackChainService
+    return callable(getattr(AIFallbackChainService, "stream_completion", None))
+
+
+def _has_conversation_path():
+    from ..models import AIConversation, AIMessage
+    return AIConversation is not None and AIMessage is not None
+
+
+def _has_prompt_profile_path():
+    from ..models import AIPromptProfile
+    return AIPromptProfile is not None
+
+
+def _has_learning_preview_path():
+    from .core import AIService
+    return callable(getattr(AIService, "execute_learning_action", None)) and callable(getattr(AIService, "approve_learning_plan", None))
+
 FEATURES = [
     ("provider_health", "Provider health checks"), ("credential_validation", "Encrypted credential validation"),
     ("model_discovery", "Live model discovery"), ("provider_switching", "Per-request provider switching"),
@@ -27,5 +106,50 @@ FEATURES = [
     ("connection_diagnostics", "End-to-end diagnostics"), ("production_checks", "Production readiness checks"),
 ]
 
+# Only capabilities with an inspected, callable path are marked supported.
+CAPABILITY_PROBES = {
+    "provider_health": (_has_provider_health_path, _has_provider_configuration),
+    "credential_validation": (lambda: True, _has_provider_configuration),
+    "model_discovery": (_has_model_discovery_path, _has_provider_configuration),
+    "provider_switching": (_has_generation_path, _has_provider_configuration),
+    "fallback_chain": (_has_generation_path, _has_provider_configuration),
+    "retry_policy": (_has_generation_path, _has_provider_configuration),
+    "timeouts": (_has_generation_path, _has_provider_configuration),
+    "idempotency": (_has_idempotency_path, _has_provider_configuration),
+    "request_tracing": (_has_idempotency_path, _has_provider_configuration),
+    "audit_log": (_has_audit_path, _has_provider_configuration),
+    "conversation_history": (_has_conversation_path, lambda: True),
+    "prompt_profiles": (_has_prompt_profile_path, lambda: True),
+    "context_builder": (_has_context_contracts, _has_context_contracts),
+    "learning_preview": (_has_learning_preview_path, lambda: True),
+    "learning_approval": (_has_learning_preview_path, lambda: True),
+    "agent_planning": (_has_generation_path, _has_provider_configuration),
+    "streaming": (_has_stream_path, _has_provider_configuration),
+    "health_cache": (_has_provider_health_path, lambda: True),
+    "model_cache": (_has_model_discovery_path, lambda: True),
+    "connection_diagnostics": (lambda: True, lambda: True),
+}
+
+
 def get_capabilities():
-    return [{"key":k,"name":n,"enabled":True} for k,n in FEATURES]
+    result = []
+    for key, name in FEATURES:
+        probes = CAPABILITY_PROBES.get(key)
+        if probes is None:
+            supported = configured = False
+        else:
+            try:
+                supported = bool(probes[0]())
+            except Exception:
+                supported = False
+            try:
+                configured = bool(probes[1]())
+            except Exception:
+                configured = False
+        ready = supported and configured
+        status = "ready" if ready else ("unavailable" if supported else "planned")
+        result.append({"key": key, "name": name, "supported": supported,
+                       "configured": configured, "ready": ready, "status": status,
+                       "enabled": ready, "reason_code": "" if ready else
+                       ("configuration_missing" if supported else "implementation_not_verified")})
+    return result

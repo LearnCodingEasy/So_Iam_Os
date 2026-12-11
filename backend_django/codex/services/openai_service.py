@@ -47,5 +47,6 @@ Rules:
             preferred_provider=preferred_provider,
             model=preferred_model or None,
             task_type="codex_analysis",
+            metadata={"source_app": "codex", "source_action": "project_analysis"},
         )
         return result["content"]

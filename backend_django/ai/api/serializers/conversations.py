@@ -85,3 +85,17 @@ class AIChatSerializer(serializers.Serializer):
         allow_blank=True,
         max_length=255,
     )
+
+    task_type = serializers.CharField(required=False, default="chat", max_length=80)
+
+    # Legacy clients keep their explicit provider behavior unless they opt in.
+    use_task_routing = serializers.BooleanField(required=False, default=False)
+
+    def validate_task_type(self, value):
+        from ai.services.task_types import REGISTERED_TASK_TYPES, normalize_task_type
+        normalized = normalize_task_type(value)
+        if normalized == "chat" and value.strip().lower().replace("-", "_") not in {"chat", "chat_stream"}:
+            raise serializers.ValidationError("Unsupported AI task type.")
+        if normalized not in REGISTERED_TASK_TYPES:
+            raise serializers.ValidationError("Unsupported AI task type.")
+        return normalized

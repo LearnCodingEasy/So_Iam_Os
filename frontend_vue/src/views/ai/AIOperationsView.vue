@@ -1,5 +1,5 @@
 <template>
-  <main class="ai-ops-page" :dir="direction">
+  <section class="ai-ops-page" :dir="direction">
     <header class="page-head">
       <div>
         <span class="eyebrow">AI MANAGEMENT & OPERATIONS</span>
@@ -421,7 +421,7 @@
         />
       </div>
     </Dialog>
-  </main>
+  </section>
 </template>
 
 <script setup>

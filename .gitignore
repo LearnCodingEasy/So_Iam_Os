@@ -1,6 +1,7 @@
+.vscode/
 ai/
 /ai/
-
+tools/
 backend_django/*.sqlite3
 backend_django/media/
 
@@ -22,7 +23,6 @@ venv/
 /venv/
 
 
-.vscode/
 .idea/
 
 # Private project documentation
