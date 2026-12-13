@@ -401,76 +401,73 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="enabled" class="fixed left-4 bottom-4 z-[99999] font-body-md" dir="ltr">
-    <!-- Launcher -->
-    <Button
-      severity="secondary"
-      size="small"
-      class="flex items-center gap-2.5 rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-2.5 text-on-surface shadow-2xl transition-all hover:-translate-y-0.5 hover:bg-surface-container-high hover:shadow-[0_24px_50px_rgba(0,0,0,0.28)] active:translate-y-0"
-      @click="toggle"
-      title="Toggle Debug Console (Ctrl+Shift+D)"
-    >
-      <span class="font-medium text-label-md">Debug Console</span>
-
-      <span
-        v-if="counts.error > 0"
-        class="flex items-center gap-1 rounded-full bg-error px-2 py-0.5 text-[10px] font-bold text-on-error"
+  <div v-if="enabled" dir="ltr" class="font-body-md">
+    <!-- زر فتح لوحة المطور -->
+    <div class="fixed bottom-4 left-4 z-[99999]">
+      <Button
+        severity="secondary"
+        size="small"
+        class="flex items-center gap-2 rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-3 text-on-surface shadow-xl transition hover:-translate-y-0.5 hover:shadow-2xl"
+        title="Toggle Debug Console (Ctrl+Shift+D)"
+        @click="toggle"
       >
-        <span class="material-symbols-outlined text-[12px]">error</span>
-        {{ counts.error }}
-      </span>
+        <span>🛠️</span>
+        <span class="font-medium">Debug Console</span>
 
-      <span
-        class="h-2.5 w-2.5 rounded-full transition-all"
-        :class="{
-          'bg-tertiary shadow-[0_0_10px_rgba(78,222,163,0.9)] animate-pulse':
-            status === 'connected',
-          'bg-secondary animate-bounce': status === 'connecting',
-          'bg-error': status === 'closed' || status === 'error',
-        }"
-      />
-    </Button>
+        <span
+          v-if="counts.error > 0"
+          class="flex items-center gap-1 rounded-full bg-error px-2 py-0.5 text-[10px] font-bold text-on-error"
+        >
+          <span>❗</span>
+          {{ counts.error }}
+        </span>
 
-    <!-- Main Console -->
+        <span
+          class="h-2.5 w-2.5 rounded-full"
+          :class="{
+            'animate-pulse bg-tertiary': status === 'connected',
+            'animate-bounce bg-secondary': status === 'connecting',
+            'bg-error': status === 'closed' || status === 'error',
+          }"
+        />
+      </Button>
+    </div>
+
+    <!-- لوحة السجلات -->
     <div
       v-if="open"
-      class="fixed inset-x-3 bottom-16 mx-auto flex max-h-[82vh] w-[min(96vw,1600px)] flex-col overflow-hidden rounded-3xl border border-outline-variant bg-surface-container-lowest shadow-[0_30px_80px_rgba(0,0,0,0.72)] backdrop-blur-2xl transition-all duration-200 md:inset-x-6 md:bottom-20"
-      :class="minimized ? 'h-14' : 'h-[82vh]'"
+      class="fixed inset-x-3 bottom-16 z-[99998] mx-auto flex w-[min(96vw,1500px)] flex-col overflow-hidden rounded-3xl border border-outline-variant bg-surface-container-lowest shadow-2xl backdrop-blur-xl transition-all duration-200 md:inset-x-6 md:bottom-20"
+      :class="minimized ? 'h-16' : 'h-[82vh]'"
     >
-      <!-- Header -->
-      <div
-        class="flex flex-col gap-3 border-b border-outline-variant bg-surface-container-low px-4 py-3 md:flex-row md:items-center md:justify-between"
+      <!-- رأس اللوحة -->
+      <header
+        class="flex flex-col gap-4 border-b border-outline-variant bg-surface-container-low px-4 py-4 md:flex-row md:items-center md:justify-between"
       >
-        <div class="flex items-start gap-3 min-w-0">
+        <div class="flex min-w-0 items-center gap-3">
           <div
-            class="flex h-10 w-10 items-center justify-center rounded-2xl border border-outline-variant/40 bg-surface-container text-primary shadow-sm"
+            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-outline-variant bg-surface-container text-xl shadow-sm"
           >
-            <span class="material-symbols-outlined text-[20px]">terminal</span>
+            🧰
           </div>
 
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="truncate font-semibold text-on-surface">Live Debug Console</span>
+              <span class="truncate font-semibold text-on-surface"> Live Debug Console </span>
 
-              <span
-                class="flex items-center gap-1 rounded-lg bg-surface-container-high px-2 py-0.5 text-[10px] font-semibold text-primary"
-              >
-                <span class="material-symbols-outlined text-[12px]">keyboard</span>
-                Ctrl+Shift+D
+              <span class="rounded-lg bg-surface-container-high px-2 py-1 text-xs text-primary">
+                ⌨️ Ctrl+Shift+D
               </span>
 
               <span
                 v-if="paused"
-                class="flex items-center gap-1 rounded-full bg-secondary-container/30 px-2 py-0.5 text-[10px] font-semibold text-secondary"
+                class="rounded-full bg-secondary-container/30 px-2 py-1 text-xs text-secondary"
               >
-                <span class="material-symbols-outlined text-[12px]">pause_circle</span>
-                PAUSED
+                ⏸️ PAUSED
               </span>
             </div>
 
-            <div class="mt-1 flex items-center gap-1.5 text-[11px] text-outline">
-              <span class="material-symbols-outlined text-[13px]">sensors</span>
-              <span>Real-time bidirectional telemetry (Socket:</span>
+            <div class="mt-1 flex flex-wrap items-center gap-1 text-xs text-outline">
+              <span>📡 Real-time connection:</span>
               <strong
                 class="uppercase"
                 :class="{
@@ -481,390 +478,330 @@ onBeforeUnmount(() => {
               >
                 {{ status }}
               </strong>
-              <span>)</span>
             </div>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5">
+        <!-- أزرار التحكم -->
+        <div class="flex flex-wrap items-center gap-2">
           <Button
             v-if="wsEnabled"
             text
             size="small"
-            class="flex items-center gap-1.5 text-on-surface-variant hover:text-primary"
             title="Reconnect WebSocket"
+            class="flex items-center gap-1.5"
             @click="reconnectNow"
           >
-            <span
-              class="material-symbols-outlined text-[16px]"
-              :class="{ 'animate-spin': status === 'connecting' }"
-              >refresh</span
-            >
+            <span>🔄</span>
             <span class="hidden sm:inline">Reconnect</span>
           </Button>
 
           <Button
             text
             size="small"
-            class="flex items-center gap-1.5 text-on-surface-variant hover:text-on-surface"
             title="Toggle Auto-Scroll"
+            class="flex items-center gap-1.5"
             @click="autoScroll = !autoScroll"
           >
-            <span
-              class="material-symbols-outlined text-[16px]"
-              :class="autoScroll ? 'text-tertiary' : 'text-outline'"
-            >
-              {{ autoScroll ? 'vertical_align_bottom' : 'push_pin' }}
-            </span>
+            <span>{{ autoScroll ? '📌' : '📜' }}</span>
             <span>Auto-Scroll</span>
           </Button>
 
           <Button
             text
             size="small"
-            class="flex items-center gap-1.5 text-on-surface-variant hover:text-on-surface"
             :title="paused ? 'Resume Stream' : 'Pause Stream'"
+            class="flex items-center gap-1.5"
             @click="paused = !paused"
           >
-            <span
-              class="material-symbols-outlined text-[16px]"
-              :class="paused ? 'text-secondary' : ''"
-            >
-              {{ paused ? 'play_arrow' : 'pause' }}
-            </span>
+            <span>{{ paused ? '▶️' : '⏸️' }}</span>
             <span>{{ paused ? 'Resume' : 'Pause' }}</span>
           </Button>
 
           <Button
             text
             size="small"
-            class="flex items-center gap-1.5 text-on-surface-variant hover:text-error"
             title="Clear All Logs"
+            class="flex items-center gap-1.5 hover:text-error"
             @click="clearLogs"
           >
-            <span class="material-symbols-outlined text-[16px]">delete_sweep</span>
+            <span>🧹</span>
             <span>Clear</span>
           </Button>
 
           <Button
             text
             size="small"
-            class="flex items-center gap-1.5 text-on-surface-variant hover:text-primary"
             title="Export Filtered Logs as JSON"
+            class="flex items-center gap-1.5"
             @click="exportLogsJson"
           >
-            <span class="material-symbols-outlined text-[16px]">download</span>
-            <span class="hidden md:inline">Export</span>
+            <span>📥</span>
+            <span class="hidden sm:inline">Export</span>
           </Button>
 
           <Button
             size="small"
-            class="flex items-center gap-1.5 bg-primary font-medium text-on-primary shadow-sm hover:bg-primary-container"
             title="Copy Logs to Clipboard"
+            class="flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-on-primary shadow-sm hover:bg-primary-container"
             @click="copyAllConsole"
           >
-            <span class="material-symbols-outlined text-[16px]">content_copy</span>
+            <span>📋</span>
             <span>Copy All</span>
           </Button>
 
-          <div class="ml-1 flex items-center gap-1 border-l border-outline-variant/50 pl-2">
-            <Button
-              text
-              size="small"
-              class="text-outline hover:text-on-surface"
-              :title="minimized ? 'Expand Console' : 'Minimize Console'"
-              @click="minimized = !minimized"
-            >
-              <span class="material-symbols-outlined text-[18px]">
-                {{ minimized ? 'open_in_full' : 'minimize' }}
-              </span>
-            </Button>
+          <span class="mx-1 hidden h-7 border-l border-outline-variant sm:block" />
 
-            <Button
-              text
-              size="small"
-              class="text-outline hover:text-error"
-              title="Close Console"
-              @click="toggle"
-            >
-              <span class="material-symbols-outlined text-[18px]">close</span>
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Controls -->
-      <div
-        v-if="!minimized"
-        class="flex flex-col gap-3 border-b border-outline-variant/60 bg-surface-container px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
-      >
-        <div class="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0">
           <Button
-            v-for="tab in filterTabs"
-            :key="tab.id"
+            text
             size="small"
-            :text="activeFilter !== tab.id"
-            class="flex items-center gap-1.5 whitespace-nowrap rounded-full"
-            :class="activeFilter === tab.id ? 'font-semibold' : 'text-on-surface-variant'"
-            :severity="
-              activeFilter === tab.id && tab.id === 'error'
-                ? 'danger'
-                : activeFilter === tab.id && tab.id === 'warn'
-                  ? 'warn'
-                  : undefined
-            "
-            @click="activeFilter = tab.id"
+            :title="minimized ? 'Expand Console' : 'Minimize Console'"
+            @click="minimized = !minimized"
           >
-            <span class="material-symbols-outlined text-[15px]">{{ tab.icon }}</span>
-            <span>{{ tab.label }}</span>
-            <span
-              class="rounded-full bg-surface-container-high/80 px-1.5 py-0.5 text-[10px] font-code-sm"
-            >
-              {{ counts[tab.id] ?? 0 }}
-            </span>
+            <span>{{ minimized ? '↕️' : '➖' }}</span>
+          </Button>
+
+          <Button text size="small" title="Close Console" class="hover:text-error" @click="toggle">
+            <span>✖️</span>
           </Button>
         </div>
+      </header>
 
-        <div class="flex w-full items-center gap-2 lg:w-auto">
-          <div class="hidden items-center gap-1 border-r border-outline-variant/50 pr-2 sm:flex">
+      <!-- أدوات البحث والتصفية -->
+      <template v-if="!minimized">
+        <div
+          class="flex flex-col gap-3 border-b border-outline-variant/60 bg-surface-container px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
+        >
+          <div class="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
             <Button
-              text
+              v-for="tab in filterTabs"
+              :key="tab.id"
               size="small"
-              class="p-1.5 text-on-surface-variant hover:text-on-surface"
-              title="Expand All Payloads"
-              @click="expandAllPayloads"
+              :text="activeFilter !== tab.id"
+              class="flex shrink-0 items-center gap-1.5 rounded-full"
+              :class="activeFilter === tab.id ? 'font-semibold' : 'text-on-surface-variant'"
+              :severity="
+                activeFilter === tab.id && tab.id === 'error'
+                  ? 'danger'
+                  : activeFilter === tab.id && tab.id === 'warn'
+                    ? 'warn'
+                    : undefined
+              "
+              @click="activeFilter = tab.id"
             >
-              <span class="material-symbols-outlined text-[16px]">unfold_more</span>
-            </Button>
-            <Button
-              text
-              size="small"
-              class="p-1.5 text-on-surface-variant hover:text-on-surface"
-              title="Collapse All Payloads"
-              @click="collapseAllPayloads"
-            >
-              <span class="material-symbols-outlined text-[16px]">unfold_less</span>
+              <span>
+                {{
+                  tab.id === 'error'
+                    ? '❗'
+                    : tab.id === 'warn'
+                      ? '⚠️'
+                      : tab.id === 'info'
+                        ? 'ℹ️'
+                        : '📋'
+                }}
+              </span>
+              <span>{{ tab.label }}</span>
+              <span class="rounded-full bg-surface-container-high px-2 py-0.5 text-[10px]">
+                {{ counts[tab.id] ?? 0 }}
+              </span>
             </Button>
           </div>
 
-          <IconField class="relative w-full sm:w-72">
-            <InputIcon class="material-symbols-outlined text-[16px] text-outline">search</InputIcon>
-            <InputText
-              v-model="searchQuery"
-              size="small"
-              class="w-full rounded-xl border border-outline-variant/40 bg-surface-container-low pr-8 text-code-sm text-on-surface"
-              placeholder="Filter logs or payload..."
-            />
-            <button
-              v-if="searchQuery"
-              type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface"
-              title="Clear search"
-              @click="searchQuery = ''"
-            >
-              <span class="material-symbols-outlined text-[15px]">close</span>
-            </button>
-          </IconField>
-        </div>
-      </div>
+          <div class="flex w-full items-center gap-2 lg:w-auto">
+            <div class="hidden items-center gap-1 border-r border-outline-variant/50 pr-2 sm:flex">
+              <Button text size="small" title="Expand All Payloads" @click="expandAllPayloads">
+                <span>🔽</span>
+              </Button>
 
-      <!-- Body -->
-      <div
-        v-if="!minimized"
-        class="grid flex-1 grid-cols-1 divide-y divide-outline-variant/50 overflow-hidden bg-surface lg:grid-cols-2 lg:divide-x lg:divide-y-0"
-      >
-        <section
-          v-for="panel in panels"
-          :key="panel.key"
-          class="flex h-full flex-col overflow-hidden bg-surface-container-lowest/40"
-        >
-          <div
-            class="flex items-center justify-between border-b border-outline-variant/40 bg-surface-container-low/80 px-4 py-2.5"
-          >
-            <div class="flex items-center gap-2">
-              <span class="material-symbols-outlined text-[16px]" :class="panel.iconColor">{{
-                panel.icon
-              }}</span>
-              <span class="font-semibold text-on-surface">{{ panel.title }}</span>
+              <Button text size="small" title="Collapse All Payloads" @click="collapseAllPayloads">
+                <span>🔼</span>
+              </Button>
             </div>
 
-            <div class="flex items-center gap-2">
-              <span class="flex items-center gap-1 text-[10px] text-outline">
-                <span class="material-symbols-outlined text-[13px]">receipt_long</span>
-                {{ panel.items.length }} events
-              </span>
+            <IconField class="relative w-full sm:w-72">
+              <InputIcon class="text-base">🔎</InputIcon>
+
+              <InputText
+                v-model="searchQuery"
+                size="small"
+                class="w-full rounded-xl border border-outline-variant/40 bg-surface-container-low pr-9 text-on-surface"
+                placeholder="Filter logs or payload..."
+              />
 
               <button
-                v-if="panel.items.length"
+                v-if="searchQuery"
                 type="button"
-                class="text-outline hover:text-primary"
-                title="Scroll to bottom"
-                @click="scrollPanelToBottom(panel.key)"
+                class="absolute right-2 top-1/2 -translate-y-1/2"
+                title="Clear search"
+                @click="searchQuery = ''"
               >
-                <span class="material-symbols-outlined text-[15px]">arrow_downward</span>
+                ❎
               </button>
-            </div>
+            </IconField>
           </div>
+        </div>
 
-          <div
-            :ref="panel.setRef"
-            class="flex-1 space-y-2 overflow-y-auto p-3 font-code-sm text-code-sm select-text"
+        <!-- السجلات -->
+        <main
+          class="grid min-h-0 flex-1 grid-cols-1 divide-y divide-outline-variant/50 overflow-hidden bg-surface lg:grid-cols-2 lg:divide-x lg:divide-y-0"
+        >
+          <section
+            v-for="panel in panels"
+            :key="panel.key"
+            class="flex min-h-0 flex-col overflow-hidden"
           >
             <div
-              v-if="!panel.items.length"
-              class="flex h-full flex-col items-center justify-center gap-2 py-8 text-center text-xs italic text-outline"
+              class="flex items-center justify-between border-b border-outline-variant/40 bg-surface-container-low px-4 py-3"
             >
-              <span class="material-symbols-outlined text-[24px] opacity-60">inbox</span>
-              <span>{{ panel.emptyText }}</span>
+              <div class="flex items-center gap-2">
+                <span>{{ panel.key === 'backend' ? '🖥️' : '🌐' }}</span>
+                <span class="font-semibold text-on-surface">
+                  {{ panel.title }}
+                </span>
+              </div>
+
+              <div class="flex items-center gap-2 text-xs text-outline">
+                <span>🧾 {{ panel.items.length }} events</span>
+
+                <button
+                  v-if="panel.items.length"
+                  type="button"
+                  title="Scroll to bottom"
+                  class="rounded-lg px-2 py-1 hover:bg-surface-container-high"
+                  @click="scrollPanelToBottom(panel.key)"
+                >
+                  ⬇️
+                </button>
+              </div>
             </div>
 
-            <div
-              v-for="log in panel.items"
-              :key="log.id"
-              class="group flex flex-col gap-2 rounded-xl border border-outline-variant/20 bg-surface-container-low/65 p-3 transition-colors hover:bg-surface-container"
-              :class="{ 'border-error/35 bg-error-container/15': log.level === 'error' }"
-            >
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="flex shrink-0 items-center gap-0.5 text-[10px] text-outline">
-                      <span class="material-symbols-outlined text-[12px]">schedule</span>
-                      {{ log.time }}
-                    </span>
+            <div :ref="panel.setRef" class="flex-1 space-y-2 overflow-y-auto p-3">
+              <div
+                v-if="!panel.items.length"
+                class="flex h-full flex-col items-center justify-center gap-2 py-8 text-center text-sm text-outline"
+              >
+                <span class="text-2xl">📭</span>
+                <span>{{ panel.emptyText }}</span>
+              </div>
 
-                    <span
-                      class="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                      :class="getLevelMeta(log.level).badgeClass"
-                    >
-                      <span class="material-symbols-outlined text-[12px]">{{
-                        getLevelMeta(log.level).icon
-                      }}</span>
-                      {{ panel.key === 'backend' ? log.source : log.level }}
-                    </span>
+              <article
+                v-for="log in panel.items"
+                :key="log.id"
+                class="rounded-2xl border border-outline-variant/30 bg-surface-container-low/70 p-3 transition hover:bg-surface-container"
+                :class="{
+                  'border-error/40 bg-error-container/15': log.level === 'error',
+                }"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                      <span class="text-outline">🕒 {{ log.time }}</span>
 
-                    <span
-                      v-if="panel.key === 'backend' && log.level !== 'info'"
-                      class="rounded-md bg-surface-container-high px-1.5 py-0.5 text-[10px] uppercase text-on-surface-variant"
-                    >
-                      {{ log.level }}
-                    </span>
+                      <span
+                        class="rounded-md px-2 py-1 font-semibold uppercase"
+                        :class="getLevelMeta(log.level).badgeClass"
+                      >
+                        {{ panel.key === 'backend' ? log.source : log.level }}
+                      </span>
 
-                    <span
-                      v-if="log.metaBadge"
-                      class="shrink-0 rounded-md bg-surface-container-high px-1.5 py-0.5 text-[10px] font-semibold text-primary"
-                    >
-                      {{ log.metaBadge }}
-                    </span>
+                      <span
+                        v-if="panel.key === 'backend' && log.level !== 'info'"
+                        class="rounded-md bg-surface-container-high px-2 py-1 uppercase text-on-surface-variant"
+                      >
+                        {{ log.level }}
+                      </span>
+
+                      <span
+                        v-if="log.metaBadge"
+                        class="rounded-md bg-surface-container-high px-2 py-1 font-semibold text-primary"
+                      >
+                        {{ log.metaBadge }}
+                      </span>
+                    </div>
+
+                    <p class="mt-2 break-words text-sm text-on-surface">
+                      {{ log.message }}
+                    </p>
                   </div>
 
-                  <p class="mt-1 break-words text-on-surface">
-                    {{ log.message }}
-                  </p>
+                  <div class="flex shrink-0 items-center gap-1">
+                    <Button
+                      v-if="log.formattedPayload"
+                      text
+                      rounded
+                      size="small"
+                      :title="isExpanded(log.id) ? 'Hide payload' : 'Show payload'"
+                      @click="togglePayload(log.id)"
+                    >
+                      <span>{{ isExpanded(log.id) ? '🙈' : '📦' }}</span>
+                    </Button>
+
+                    <Button
+                      text
+                      rounded
+                      size="small"
+                      title="Copy log"
+                      @click="copyToClipboard(log.formattedPayload || log.message)"
+                    >
+                      <span>📋</span>
+                    </Button>
+                  </div>
                 </div>
 
-                <div class="flex shrink-0 items-center gap-0.5">
-                  <Button
-                    v-if="log.formattedPayload"
-                    text
-                    rounded
-                    size="small"
-                    class="text-outline hover:text-primary"
-                    :title="isExpanded(log.id) ? 'إخفاء البيانات' : 'عرض البيانات'"
-                    @click="togglePayload(log.id)"
-                  >
-                    <span class="material-symbols-outlined text-[15px]">
-                      {{ isExpanded(log.id) ? 'expand_less' : 'data_object' }}
-                    </span>
-                  </Button>
-
-                  <Button
-                    text
-                    rounded
-                    size="small"
-                    class="opacity-70 transition-opacity group-hover:opacity-100 text-outline hover:text-on-surface"
-                    title="نسخ السجل"
-                    @click="copyToClipboard(log.formattedPayload || log.message)"
-                  >
-                    <span class="material-symbols-outlined text-[14px]">content_copy</span>
-                  </Button>
+                <div
+                  v-if="log.formattedPayload && isExpanded(log.id)"
+                  class="mt-3 overflow-x-auto rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-3"
+                >
+                  <pre
+                    class="whitespace-pre-wrap break-words text-xs leading-relaxed text-on-surface-variant"
+                    >{{ log.formattedPayload }}</pre>
                 </div>
-              </div>
-
-              <div
-                v-if="log.formattedPayload && isExpanded(log.id)"
-                class="overflow-x-auto rounded-lg border border-outline-variant/25 bg-surface-container-lowest p-2 pl-3"
-              >
-                <pre
-                  class="whitespace-pre-wrap text-[11px] leading-relaxed text-on-surface-variant"
-                  >{{ log.formattedPayload }}</pre>
-              </div>
+              </article>
             </div>
-          </div>
-        </section>
-      </div>
+          </section>
+        </main>
 
-      <!-- Footer -->
-      <div
-        v-if="!minimized"
-        class="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/60 bg-surface-container-low px-4 py-2 text-[11px] font-code-sm text-outline"
-      >
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex items-center gap-1.5">
+        <!-- شريط الحالة -->
+        <footer
+          class="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/60 bg-surface-container-low px-4 py-3 text-xs text-outline"
+        >
+          <div class="flex flex-wrap items-center gap-4">
+            <span>
+              <span
+                class="mr-1 inline-block h-2 w-2 rounded-full"
+                :class="status === 'connected' ? 'bg-tertiary' : 'bg-error'"
+              />
+              STATUS:
+              <strong class="uppercase text-on-surface">{{ status }}</strong>
+            </span>
+
             <span
-              class="h-2 w-2 rounded-full"
-              :class="status === 'connected' ? 'bg-tertiary' : 'bg-error'"
-            />
-            <span
-              >STATUS: <strong class="text-on-surface uppercase">{{ status }}</strong></span
+              >📊 TOTAL: <strong class="text-primary">{{ logs.length }}</strong></span
             >
+            <span
+              >❗ ERRORS: <strong class="text-error">{{ counts.error }}</strong></span
+            >
+            <span class="hidden sm:inline">
+              ⚠️ WARNS: <strong class="text-secondary">{{ counts.warn }}</strong>
+            </span>
           </div>
 
-          <span class="hidden sm:inline">|</span>
-
-          <div class="flex items-center gap-1">
-            <span class="material-symbols-outlined text-[14px] text-primary">analytics</span>
-            <span>TOTAL:</span>
-            <strong class="text-primary">{{ logs.length }}</strong>
-          </div>
-
-          <div class="flex items-center gap-1">
-            <span class="material-symbols-outlined text-[14px] text-error">error</span>
-            <span>ERRORS:</span>
-            <strong class="text-error">{{ counts.error }}</strong>
-          </div>
-
-          <div class="hidden items-center gap-1 sm:flex">
-            <span class="material-symbols-outlined text-[14px] text-secondary">warning</span>
-            <span>WARNS:</span>
-            <strong class="text-secondary">{{ counts.warn }}</strong>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-1 text-[11px] text-outline">
-          <span class="material-symbols-outlined text-[14px] text-tertiary">bolt</span>
-          <span>So_Iam_OS Developer Command Center • Dual-Pipe Sync Active</span>
-        </div>
-      </div>
+          <span class="text-outline"> ⚡ So_Iam_OS Developer Command Center </span>
+        </footer>
+      </template>
     </div>
 
-    <!-- Toast -->
+    <!-- إشعار العمليات -->
     <div
-      class="fixed bottom-6 right-6 z-[100001] flex items-center gap-2 rounded-2xl border border-outline-variant bg-surface-container-highest px-4 py-2.5 text-on-surface shadow-2xl transition-all duration-300"
+      class="fixed bottom-6 right-6 z-[100001] flex items-center gap-2 rounded-2xl border border-outline-variant bg-surface-container-highest px-4 py-3 text-on-surface shadow-xl transition-all duration-300"
       :class="
         showToastFlag ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-4 opacity-0'
       "
     >
-      <span
-        class="material-symbols-outlined text-[18px]"
-        :class="{
-          'text-tertiary': toastType === 'success',
-          'text-error': toastType === 'error',
-          'text-primary': toastType === 'info',
-        }"
-      >
-        {{ toastType === 'error' ? 'error' : toastType === 'info' ? 'info' : 'check_circle' }}
+      <span>
+        {{ toastType === 'error' ? '❌' : toastType === 'info' ? 'ℹ️' : '✅' }}
       </span>
-      <span class="font-medium text-label-md">{{ toastMessage }}</span>
+      <span class="font-medium">{{ toastMessage }}</span>
     </div>
   </div>
 </template>
