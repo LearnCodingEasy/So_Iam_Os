@@ -2,11 +2,38 @@
 from django.core.cache import cache
 from django.conf import settings
 from django.utils import timezone
+import logging
 from ..providers import get_ai_provider
 from ..exceptions import AIConfigurationError, AIError, AIProviderError
 
 HEALTH_TTL = 30
 MODELS_TTL = 120
+logger = logging.getLogger(__name__)
+
+
+def _cache_get(key):
+    """Read the optional cache without making provider operations depend on Redis."""
+    try:
+        return cache.get(key)
+    except Exception as exc:
+        # Cache is an optimization. A Redis outage must not turn model discovery
+        # or health checks into HTTP 500 responses.
+        logger.warning(
+            "AI provider cache unavailable operation=get error_type=%s",
+            type(exc).__name__,
+        )
+        return None
+
+
+def _cache_set(key, value, timeout):
+    """Write the optional cache; tolerate cache infrastructure outages."""
+    try:
+        cache.set(key, value, timeout)
+    except Exception as exc:
+        logger.warning(
+            "AI provider cache unavailable operation=set error_type=%s",
+            type(exc).__name__,
+        )
 
 class ProviderService:
     def __init__(self, user):
@@ -18,7 +45,7 @@ class ProviderService:
     def health(self, name, force=False):
         key=f"ai:health:{self.user.pk}:{name}"
         if not force:
-            cached=cache.get(key)
+            cached = _cache_get(key)
             if cached is not None:
                 return cached
         try:
@@ -36,17 +63,17 @@ class ProviderService:
             # unexpected exception may contain URLs, headers, or secret values.
             result = {"healthy": False, "provider": name, "error_code": "health_check_error", "retryable": False}
         result["checked_at"]=timezone.now().isoformat()
-        cache.set(key,result,HEALTH_TTL)
+        _cache_set(key, result, HEALTH_TTL)
         return result
 
     def models(self, name, force=False):
         key=f"ai:models:{self.user.pk}:{name}"
         if not force:
-            cached=cache.get(key)
+            cached = _cache_get(key)
             if cached is not None:
                 return cached
         result=self.provider(name).list_models()
-        cache.set(key,result,MODELS_TTL)
+        _cache_set(key, result, MODELS_TTL)
         return result
 
     def test(self, name, model=""):

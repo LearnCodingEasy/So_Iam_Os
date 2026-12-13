@@ -379,7 +379,7 @@
         <section
           v-else-if="viewMode === 'grid'"
           :aria-busy="loading"
-          class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-stretch"
+          class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-6 items-stretch"
           aria-label="شبكة الإشارات المرجعية"
         >
           <article

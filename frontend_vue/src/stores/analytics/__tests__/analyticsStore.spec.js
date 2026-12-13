@@ -10,6 +10,7 @@ vi.mock('@/services/Analytics/Analytics', () => ({
   getEventCounts: vi.fn(),
   listSnapshots: vi.fn(),
   getMetricSummary: vi.fn(),
+  getEcosystemSummary: vi.fn(),
   createMetric: vi.fn(),
   updateMetric: vi.fn(),
   deleteMetric: vi.fn(),
@@ -32,6 +33,7 @@ describe('analyticsStore', () => {
     api.listEvents.mockResolvedValue([])
     api.listReports.mockResolvedValue([{ id: 2, title: 'Weekly' }])
     api.getEventCounts.mockResolvedValue({ total: 2, events: [{ name: 'a', count: 2 }] })
+    api.getEcosystemSummary.mockResolvedValue({ totals: {} })
     const store = useAnalyticsStore()
     await store.refresh()
     expect(store.metrics[0].key).toBe('mrr')
