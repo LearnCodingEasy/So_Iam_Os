@@ -205,6 +205,17 @@ api.interceptors.response.use(
               : error.response
                 ? 'API request failed'
                 : 'Network request failed',
+          // Structured, allowlisted diagnostics help identify provider failures
+          // without copying response bodies, credentials, prompts, or headers.
+          errorCode: /^[a-z0-9_]{1,64}$/i.test(String(error.response?.data?.error_code || ''))
+            ? String(error.response.data.error_code)
+            : undefined,
+          retryable: typeof error.response?.data?.retryable === 'boolean'
+            ? error.response.data.retryable
+            : undefined,
+          providerStatus: Number.isInteger(error.response?.data?.provider_status)
+            ? error.response.data.provider_status
+            : undefined,
           duration,
         },
       }),

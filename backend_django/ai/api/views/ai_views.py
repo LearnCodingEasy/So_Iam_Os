@@ -175,10 +175,26 @@ class AIProviderCredentialDetailView(APIView):
 class AIProviderModelsView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @staticmethod
+    def _failure_status(exc):
+        if getattr(exc, "category", "") == "configuration_error":
+            return status.HTTP_503_SERVICE_UNAVAILABLE
+        return status.HTTP_502_BAD_GATEWAY
+
     def get(self, request, provider):
+        from ai.services.provider_service import ProviderService
         try:
-            result = get_ai_provider(provider, user=request.user).list_models()
+            result = ProviderService(request.user).models(
+                provider, force=request.query_params.get("refresh") == "1"
+            )
         except AIError as exc:
+            # Log only structured, non-secret diagnostics. Never log headers,
+            # credential values, provider response bodies, or request payloads.
+            logger.warning(
+                "AI model discovery failed provider=%s user_id=%s category=%s upstream_status=%s retryable=%s",
+                provider, request.user.pk, getattr(exc, "category", "ai_error"),
+                getattr(exc, "status_code", None), bool(getattr(exc, "retryable", False)),
+            )
             return Response({
                 "success": False,
                 "error": str(exc),
@@ -187,7 +203,17 @@ class AIProviderModelsView(APIView):
                 "provider_status": getattr(exc, "status_code", None),
                 "provider": provider,
                 "models": [],
-            }, status=status.HTTP_502_BAD_GATEWAY)
+            }, status=self._failure_status(exc))
+        except Exception:
+            logger.exception(
+                "Unexpected AI model discovery failure provider=%s user_id=%s",
+                provider, request.user.pk,
+            )
+            return Response({
+                "success": False, "error": "Model discovery failed unexpectedly.",
+                "error_code": "model_discovery_error", "retryable": False,
+                "provider": provider, "models": [],
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         return Response({"success": True, "provider": provider, "models": result})
 
 
@@ -241,6 +267,11 @@ class AIProviderTestView(APIView):
             })
         except AIError as exc:
             from django.utils import timezone
+            logger.warning(
+                "AI provider generation test failed provider=%s user_id=%s category=%s upstream_status=%s retryable=%s",
+                provider, request.user.pk, getattr(exc, "category", "ai_error"),
+                getattr(exc, "status_code", None), bool(getattr(exc, "retryable", False)),
+            )
             credential_status = self.credential_status_for_error(exc)
             AIProviderCredential.objects.filter(
                 user=request.user, provider=provider
@@ -255,10 +286,13 @@ class AIProviderTestView(APIView):
                 "retryable": bool(getattr(exc, "retryable", False)),
                 "provider_status": getattr(exc, "status_code", None),
                 "model": selected_model or "",
-            }, status=status.HTTP_502_BAD_GATEWAY)
+            }, status=(status.HTTP_503_SERVICE_UNAVAILABLE
+                       if getattr(exc, "category", "") == "configuration_error"
+                       else status.HTTP_502_BAD_GATEWAY))
         except Exception:
             logger.exception(
-                "AI provider generation test failed for provider %s", provider)
+                "AI provider generation test failed provider=%s user_id=%s",
+                provider, request.user.pk)
             return Response({
                 "success": False,
                 "provider": provider,

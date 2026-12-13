@@ -2,7 +2,7 @@ import api, { getValidAccessToken } from '../Shared/api'
 import { endpoints } from '../Shared/endpoints'
 import { consumeSSEStream } from './sse'
 
-function buildPayload(messages, model = '', options = {}) {
+export function buildPayload(messages, model = '', options = {}) {
   const history = Array.isArray(messages) ? messages : []
   const latestUser = [...history]
     .reverse()
@@ -20,6 +20,10 @@ function buildPayload(messages, model = '', options = {}) {
   if (Number.isFinite(Number(options.maxTokens)))
     payload.max_tokens = Math.max(1, Math.floor(Number(options.maxTokens)))
   if (options.idempotencyKey) payload.idempotency_key = options.idempotencyKey
+  const useTaskRouting = options.useTaskRouting ?? options.use_task_routing
+  if (typeof useTaskRouting === 'boolean') payload.use_task_routing = useTaskRouting
+  const taskType = options.taskType ?? options.task_type
+  if (typeof taskType === 'string' && taskType.trim()) payload.task_type = taskType.trim()
   // Per-request timeout (seconds). The server validates the bounds and is authoritative.
   if (Number.isFinite(Number(options.timeoutSeconds)) && Number(options.timeoutSeconds) > 0)
     payload.timeout = Math.floor(Number(options.timeoutSeconds))

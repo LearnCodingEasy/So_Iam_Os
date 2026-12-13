@@ -3,7 +3,7 @@ from django.core.cache import cache
 from django.conf import settings
 from django.utils import timezone
 from ..providers import get_ai_provider
-from ..exceptions import AIConfigurationError, AIProviderError
+from ..exceptions import AIConfigurationError, AIError, AIProviderError
 
 HEALTH_TTL = 30
 MODELS_TTL = 120
@@ -23,8 +23,18 @@ class ProviderService:
                 return cached
         try:
             result=self.provider(name).health_check()
-        except Exception as exc:
-            result={"healthy":False,"provider":name,"error":str(exc)}
+        except AIError as exc:
+            result = {
+                "healthy": False,
+                "provider": name,
+                "error_code": exc.category,
+                "retryable": exc.retryable,
+                "provider_status": getattr(exc, "status_code", None),
+            }
+        except Exception:
+            # Do not expose arbitrary exception text in health responses; an
+            # unexpected exception may contain URLs, headers, or secret values.
+            result = {"healthy": False, "provider": name, "error_code": "health_check_error", "retryable": False}
         result["checked_at"]=timezone.now().isoformat()
         cache.set(key,result,HEALTH_TTL)
         return result

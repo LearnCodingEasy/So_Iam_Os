@@ -6,7 +6,7 @@ import requests
 from django.conf import settings
 from django.utils import timezone
 
-from ..exceptions import AIConfigurationError, AIProviderError, AIResponseError
+from ..exceptions import AIConfigurationError, AIError, AIProviderError, AIResponseError
 from ..models import AIProviderCredential
 
 
@@ -146,8 +146,23 @@ class BaseAIProvider:
         try:
             self.list_models()
             return {"healthy": True, "provider": self.name}
-        except Exception as exc:
-            return {"healthy": False, "provider": self.name, "error": str(exc)}
+        except AIError as exc:
+            return {
+                "healthy": False,
+                "provider": self.name,
+                "error_code": exc.category,
+                "retryable": exc.retryable,
+                "provider_status": getattr(exc, "status_code", None),
+            }
+        except Exception:
+            # Health probes are observable, but must not leak exception text
+            # that could contain request URLs, headers, or credential values.
+            return {
+                "healthy": False,
+                "provider": self.name,
+                "error_code": "provider_health_error",
+                "retryable": False,
+            }
 
     def get_model_info(self, model):
         for item in self.list_models():

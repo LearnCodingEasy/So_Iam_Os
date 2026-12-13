@@ -82,7 +82,9 @@ class AIDiagnostics:
             readiness = "ready"
         ai_readiness = {
             "status": readiness,
-            "ready": readiness == "ready" or (readiness == "degraded" and reachable_count > 0),
+            # Degraded means the system has a partial route, not full readiness.
+            # Callers can inspect reachable_provider_count for partial service.
+            "ready": readiness == "ready",
             "configured_provider_count": configured_count,
             "reachable_provider_count": reachable_count,
             "inference_verified": bool(inference_probe and inference_verified_count > 0),

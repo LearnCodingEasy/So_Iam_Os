@@ -51,6 +51,41 @@ describe('apiConfig and shared api client', () => {
     expect(adapter.mock.calls[1][0].headers.Authorization).toBe(`Bearer ${access}`)
   })
 
+  it('emits allowlisted provider failure metadata without response bodies or secrets', async () => {
+    const listener = vi.fn()
+    window.addEventListener('so-iam-api-log', listener)
+    const adapter = vi.fn(async (config) => {
+      const response = {
+        data: {
+          error: 'Provider request timed out.',
+          error_code: 'timeout',
+          retryable: true,
+          provider_status: 504,
+          api_key: 'must-not-be-logged',
+        },
+        status: 502,
+        statusText: 'Bad Gateway',
+        headers: {},
+        config,
+      }
+      throw new axios.AxiosError('Request failed', 'ERR_BAD_RESPONSE', config, null, response)
+    })
+
+    await expect(api.get('/ai/providers/openai/models/', { adapter })).rejects.toBeInstanceOf(Error)
+    const event = listener.mock.calls
+      .map(([received]) => received.detail)
+      .find((detail) => detail?.phase === 'error')
+    expect(event).toMatchObject({
+      status: 502,
+      errorCode: 'timeout',
+      retryable: true,
+      providerStatus: 504,
+    })
+    expect(JSON.stringify(event)).not.toContain('must-not-be-logged')
+    expect(JSON.stringify(event)).not.toContain('Provider request timed out')
+    window.removeEventListener('so-iam-api-log', listener)
+  })
+
   it('deduplicates concurrent refreshes and persists rotated access + refresh tokens', async () => {
     const expired = makeJwt(-30)
     const freshAccess = makeJwt(900)

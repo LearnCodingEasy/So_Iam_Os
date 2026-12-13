@@ -178,6 +178,13 @@
 
       <footer class="composer-wrap">
         <div class="composer-controls">
+          <div class="control-chip routing-mode-control">
+            <label>
+              <input v-model="useTaskRouting" type="checkbox" />
+              <span>توجيه حسب سياسة المهمة</span>
+            </label>
+            <HelpButton @click="showHelp('taskRouting')" />
+          </div>
           <label class="control-chip">
             <span>المزود</span>
             <select v-model="settings.preferred_provider" @change="onProviderChange">
@@ -685,6 +692,10 @@ const helpCopy = {
     'رسالة المساعد',
     'هذه هي الاستجابة المحفوظة من Backend، وقد يظهر بجانبها اسم المزود والنموذج اللذان أرجعهما الخادم.',
   ],
+  taskRouting: [
+    'التوجيه حسب سياسة المهمة',
+    'عند التفعيل، يرسل المتصفح تفضيل المزود كاختيار غير ملزم، ويسمح لـ Backend بتطبيق سياسة المهمة المحفوظة. عند الإيقاف، يصبح المزود والنموذج المختاران هما الاختيار الأساسي الصريح، مع استمرار Fallback وفق إعداد المحرك.',
+  ],
 }
 
 const sidebarCollapsed = ref(false)
@@ -705,6 +716,7 @@ const activeConversationId = ref(null)
 const lastArchivedConversation = ref(null)
 const messages = ref([])
 const draft = ref('')
+const useTaskRouting = ref(true)
 const sending = ref(false)
 const streamController = ref(null)
 const retryDraft = ref('')
@@ -1147,6 +1159,8 @@ async function sendMessage() {
       conversation_id: activeConversationId.value || null,
       provider: settings.preferred_provider,
       model: settings.preferred_model || '',
+      useTaskRouting: useTaskRouting.value,
+      taskType: 'chat',
       idempotencyKey,
       signal: streamController.value.signal,
     }

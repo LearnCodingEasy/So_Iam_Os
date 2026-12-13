@@ -97,8 +97,21 @@ class OpenAIProvider(BaseAIProvider):
                 allow_redirects=False,
                 timeout=self._request_timeout(max(2, int(getattr(settings, "AI_MODEL_DISCOVERY_TIMEOUT_SECONDS", 6)))),
             )
+        except requests.Timeout as exc:
+            raise AIProviderError(
+                f"{self.name} model discovery timed out.",
+                category="timeout", retryable=True,
+            ) from exc
+        except requests.ConnectionError as exc:
+            raise AIProviderError(
+                f"{self.name} model discovery connection failed.",
+                category="network_error", retryable=True,
+            ) from exc
         except requests.RequestException as exc:
-            raise AIProviderError(f"{self.name} connection failed.") from exc
+            raise AIProviderError(
+                f"{self.name} model discovery request failed.",
+                category="network_error", retryable=True,
+            ) from exc
         if not response.ok:
             raise _provider_http_error(self.name, response)
         try:

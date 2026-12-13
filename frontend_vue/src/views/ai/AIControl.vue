@@ -136,12 +136,22 @@
                   :value="
                     credentialFor(item.provider)?.status === 'valid'
                       ? 'تم التحقق'
-                      : item.has_api_key
-                        ? 'غير مختبر'
-                        : 'غير مُعد'
+                      : credentialFor(item.provider)?.status === 'invalid'
+                        ? 'بيانات الاعتماد غير صالحة'
+                        : credentialFor(item.provider)?.status === 'needs_review' && item.has_api_key
+                          ? 'يحتاج مراجعة'
+                          : item.has_api_key
+                            ? 'غير مختبر'
+                            : 'غير مُعد'
                   "
                   :severity="
-                    credentialFor(item.provider)?.status === 'valid' ? 'success' : 'secondary'
+                    credentialFor(item.provider)?.status === 'valid'
+                      ? 'success'
+                      : credentialFor(item.provider)?.status === 'invalid'
+                        ? 'danger'
+                        : credentialFor(item.provider)?.status === 'needs_review' && item.has_api_key
+                          ? 'warn'
+                          : 'secondary'
                   "
                 />
                 <Button
@@ -330,6 +340,11 @@
             <Message v-if="chatError" severity="error">{{ chatError }}</Message>
           </div>
           <div class="composer">
+            <div class="setting-toggle">
+              <Checkbox v-model="useTaskRouting" inputId="chat-use-task-routing" binary />
+              <label for="chat-use-task-routing">استخدم توجيه المهمة المحفوظ بدل فرض المزود المختار</label>
+            </div>
+            <small>عند التفعيل، يستطيع Backend تطبيق المزود والنموذج المحددين لسياسة مهمة chat. عند الإيقاف، يصبح المزود والنموذج المختاران هما الاختيار الأساسي الصريح، مع استمرار Fallback وفق إعداد المحرك.</small>
             <Textarea v-model="prompt" rows="4" placeholder="اكتب طلبك..." />
             <div class="composer-actions">
               <Button
@@ -459,6 +474,7 @@ const providerOptions = [
 const settings = ref({ preferred_provider: 'ollama', preferred_model: '' })
 const selectedProvider = ref('ollama')
 const selectedModel = ref('')
+const useTaskRouting = ref(true)
 
 const credentials = ref([])
 const providerRows = ref([])
@@ -594,6 +610,9 @@ function providerHealthLabel(item) {
   if (tested === true) return 'اتصال وتوليد تم التحقق منهما'
   if (tested === false) return 'فشل آخر اختبار اتصال/توليد'
   const credential = credentialFor(item.provider)
+  if (credential?.status === 'invalid') return 'فشل التحقق من بيانات الاعتماد؛ راجع المفتاح المحفوظ'
+  if (credential?.status === 'needs_review' && item.has_api_key)
+    return 'لم يكتمل التحقق؛ قد يكون السبب اتصال المزود أو إعداداته'
   if (credential?.status === 'valid') return 'تم التحقق سابقًا من بيانات الاعتماد'
   if (item.has_api_key) return 'مفتاح محفوظ — لم يتم التحقق من الاتصال'
   return item.provider === 'ollama'
@@ -885,6 +904,8 @@ async function send() {
       conversation_id: activeConversationId.value,
       provider: selectedProvider.value,
       model: selectedModel.value,
+      useTaskRouting: useTaskRouting.value,
+      taskType: 'chat',
       timeoutSeconds: engineSettings.value.timeout_seconds,
       idempotencyKey:
         window.crypto?.randomUUID?.() || `ai-${Date.now()}-${Math.random().toString(36).slice(2)}`,

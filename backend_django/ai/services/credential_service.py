@@ -12,8 +12,21 @@ class CredentialService:
         obj=AIProviderCredential.objects.filter(user=self.user,provider=provider).first()
         if not obj or not obj.has_api_key: return {'valid':False,'status':'needs_review','error':'Credential is missing.'}
         try:
-            result=get_ai_provider(provider,user=self.user).health_check(); valid=bool(result.get('healthy'))
+            result = get_ai_provider(provider, user=self.user).health_check()
+            valid = bool(result.get("healthy"))
+            # A reachable-but-unhealthy endpoint or an inconclusive probe does
+            # not prove that the saved credential is invalid.
+            credential_status = "valid" if valid else "needs_review"
         except Exception as exc:
-            valid=False; result={'healthy':False,'error':str(exc)}
-        obj.status='valid' if valid else 'invalid'; obj.last_validated_at=timezone.now(); obj.save(update_fields=['status','last_validated_at','updated_at'])
-        return {'valid':valid,'status':obj.status,'provider':provider,'details':result}
+            valid = False
+            category = getattr(exc, "category", "provider_error")
+            credential_status = "invalid" if category == "authentication" else "needs_review"
+            result = {
+                "healthy": False,
+                "error_code": category,
+                "retryable": bool(getattr(exc, "retryable", False)),
+            }
+        obj.status = credential_status
+        obj.last_validated_at = timezone.now()
+        obj.save(update_fields=["status", "last_validated_at", "updated_at"])
+        return {"valid": valid, "status": obj.status, "provider": provider, "details": result}
