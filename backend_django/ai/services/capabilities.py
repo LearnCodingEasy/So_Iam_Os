@@ -36,6 +36,11 @@ def _has_context_contracts():
         return False
 
 
+def _has_provider_routing_path():
+    from .agent_selector import AgentSelector
+    return callable(getattr(AgentSelector, "select", None))
+
+
 def _has_provider_health_path():
     from .provider_service import ProviderService
     return callable(getattr(ProviderService, "health", None))
@@ -80,12 +85,17 @@ def _has_learning_preview_path():
 
 FEATURES = [
     ("provider_health", "Provider health checks"), ("credential_validation", "Encrypted credential validation"),
+    ("provider_routing", "Task-aware provider routing"),
     ("model_discovery", "Live model discovery"), ("provider_switching", "Per-request provider switching"),
     ("fallback_chain", "Bounded provider fallback"), ("retry_policy", "Bounded retry policy"),
     ("timeouts", "Configurable provider timeout"), ("idempotency", "Idempotent AI executions"),
     ("request_tracing", "Execution/request tracing"), ("audit_log", "AI audit logging"),
     ("usage_tracking", "Token and usage tracking"), ("cost_tracking", "Estimated/actual cost tracking"),
     ("budget_policies", "Budget limits"), ("budget_reservations", "Atomic budget reservations"),
+    # Stable public contract keys. They remain disabled until dedicated,
+    # inspected implementation probes are added.
+    ("budget_enforcement", "End-to-end budget enforcement"),
+    ("tool_execution", "AI tool execution"),
     ("conversation_history", "Persistent conversation history"), ("conversation_archive", "Conversation archive/restore"),
     ("conversation_soft_delete", "Conversation soft delete"), ("message_metrics", "Conversation message metrics"),
     ("prompt_profiles", "Reusable prompt profiles"), ("context_builder", "Cross-domain user context"),
@@ -109,6 +119,7 @@ FEATURES = [
 # Only capabilities with an inspected, callable path are marked supported.
 CAPABILITY_PROBES = {
     "provider_health": (_has_provider_health_path, _has_provider_configuration),
+    "provider_routing": (_has_provider_routing_path, _has_provider_configuration),
     "credential_validation": (lambda: True, _has_provider_configuration),
     "model_discovery": (_has_model_discovery_path, _has_provider_configuration),
     "provider_switching": (_has_generation_path, _has_provider_configuration),

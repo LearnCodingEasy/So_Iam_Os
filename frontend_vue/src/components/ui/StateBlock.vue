@@ -23,7 +23,7 @@ defineEmits(['action'])
     <prime_progress_spinner
       v-if="state === 'loading'"
       style="width: 2.4rem; height: 2.4rem"
-      stroke-width="4"
+      :strokeWidth="4"
     />
     <HeroIllustration
       v-else

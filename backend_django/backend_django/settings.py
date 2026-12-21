@@ -179,6 +179,7 @@ CORS_ALLOW_HEADERS = [
     'user-agent',
     'x-csrftoken',
     'x-requested-with',
+    'idempotency-key',
 ]
 CORS_EXPOSE_HEADERS = ['Content-Type', 'X-CSRFToken']
 
@@ -285,7 +286,7 @@ else:
 
 SO_IAM_OS_DEBUG_CONSOLE = config(
     "SO_IAM_OS_DEBUG_CONSOLE",
-    default=False,
+    default=True,
     cast=bool,
 )
 LOGGING = {

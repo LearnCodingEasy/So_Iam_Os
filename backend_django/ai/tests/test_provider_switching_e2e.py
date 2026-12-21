@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
+from asgiref.sync import async_to_sync
 from rest_framework.test import APITestCase
 
 from ai.models import AIExecution, AIProviderCredential, AISettings
@@ -170,7 +171,15 @@ class ProviderSwitchingE2E(APITestCase):
     # ---- streaming endpoint (/api/ai/chat/stream/) shares the same selection rules
     def stream(self, **extra):
         r = self.client.post("/api/ai/chat/stream/", {"message": "hello", **extra}, format="json")
-        body = b"".join(r.streaming_content).decode() if hasattr(r, "streaming_content") else ""
+        body = ""
+        if hasattr(r, "streaming_content"):
+            content = r.streaming_content
+            if hasattr(content, "__aiter__"):
+                async def collect_async_content():
+                    return b"".join([chunk async for chunk in content])
+                body = async_to_sync(collect_async_content)().decode()
+            else:
+                body = b"".join(content).decode()
         return r, body
 
     def test_09_stream_stale_model_recovers_on_primary(self):

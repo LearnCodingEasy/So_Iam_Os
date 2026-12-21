@@ -294,12 +294,6 @@ const router = createRouter({
       component: AIControl,
       meta: { requiresAuth: true },
     },
-    {
-      path: '/ai/operations',
-      name: 'ai-operations',
-      component: () => import('@/views/ai/AIOperationsView.vue'),
-      meta: { requiresAuth: true },
-    },
 
     // ==============================
     // Dashboard

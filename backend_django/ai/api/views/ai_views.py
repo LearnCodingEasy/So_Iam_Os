@@ -192,8 +192,10 @@ class AIProviderModelsView(APIView):
             # credential values, provider response bodies, or request payloads.
             logger.warning(
                 "AI model discovery failed provider=%s user_id=%s category=%s upstream_status=%s retryable=%s",
-                provider, request.user.pk, getattr(exc, "category", "ai_error"),
-                getattr(exc, "status_code", None), bool(getattr(exc, "retryable", False)),
+                provider, request.user.pk, getattr(
+                    exc, "category", "ai_error"),
+                getattr(exc, "status_code", None), bool(
+                    getattr(exc, "retryable", False)),
             )
             return Response({
                 "success": False,
@@ -269,8 +271,10 @@ class AIProviderTestView(APIView):
             from django.utils import timezone
             logger.warning(
                 "AI provider generation test failed provider=%s user_id=%s category=%s upstream_status=%s retryable=%s",
-                provider, request.user.pk, getattr(exc, "category", "ai_error"),
-                getattr(exc, "status_code", None), bool(getattr(exc, "retryable", False)),
+                provider, request.user.pk, getattr(
+                    exc, "category", "ai_error"),
+                getattr(exc, "status_code", None), bool(
+                    getattr(exc, "retryable", False)),
             )
             credential_status = self.credential_status_for_error(exc)
             AIProviderCredential.objects.filter(
@@ -347,7 +351,8 @@ class AIAuditListView(APIView):
 
     def get(self, request):
         from ai.models import AiAuditLog
-        queryset = AiAuditLog.objects.filter(user=request.user).order_by("-created_at")[:500]
+        queryset = AiAuditLog.objects.filter(
+            user=request.user).order_by("-created_at")[:500]
         return Response(AiAuditLogSerializer(queryset, many=True).data)
 
 
@@ -670,7 +675,8 @@ class AILearningPlanAsyncView(APIView):
             )
         except Exception:
             ownership_record.delete()
-            logger.exception("Could not enqueue AI learning task for user %s", request.user.pk)
+            logger.exception(
+                "Could not enqueue AI learning task for user %s", request.user.pk)
             return Response(
                 {"detail": "AI learning task could not be queued."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -857,6 +863,24 @@ class AIChatStreamView(APIView):
         import json
         from django.http import StreamingHttpResponse
         from django.utils import timezone
+        from asgiref.sync import sync_to_async
+
+        # Expose the synchronous provider/ORM generator as an ASGI async iterator.
+        async def as_asgi_stream(sync_iterator):
+            sentinel = object()
+            try:
+                while True:
+                    item = await sync_to_async(
+                        lambda: next(sync_iterator, sentinel),
+                        thread_sensitive=True,
+                    )()
+                    if item is sentinel:
+                        break
+                    yield item
+            finally:
+                close = getattr(sync_iterator, "close", None)
+                if close:
+                    await sync_to_async(close, thread_sensitive=True)()
         from ai.services import AIService, AIFallbackChainService
         from ai.services.execution_service import ExecutionService
         from ai.models import AIMessage
@@ -864,7 +888,8 @@ class AIChatStreamView(APIView):
         serializer = AIChatSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        idempotency_key = data.get("idempotency_key") or request.headers.get("Idempotency-Key", "")
+        idempotency_key = data.get(
+            "idempotency_key") or request.headers.get("Idempotency-Key", "")
         if idempotency_key:
             existing_execution = AIExecution.objects.filter(
                 user=request.user,
@@ -872,7 +897,8 @@ class AIChatStreamView(APIView):
             ).first()
             if existing_execution is not None:
                 if existing_execution.status == AIExecution.Status.SUCCEEDED:
-                    assistant_id = (existing_execution.metadata or {}).get("assistant_message_id")
+                    assistant_id = (existing_execution.metadata or {}).get(
+                        "assistant_message_id")
                     assistant = AIMessage.objects.select_related("conversation").filter(
                         pk=assistant_id,
                         conversation_id=existing_execution.conversation_id,
@@ -884,7 +910,8 @@ class AIChatStreamView(APIView):
                             yield f"event: meta\ndata: {json.dumps({'conversation_id': assistant.conversation_id, 'provider': assistant.provider, 'model': assistant.model})}\n\n"
                             yield f"data: {json.dumps({'delta': assistant.content}, ensure_ascii=False)}\n\n"
                             yield f"event: done\ndata: {json.dumps({'message_id': assistant.pk, 'content': assistant.content}, ensure_ascii=False)}\n\n"
-                        replay_response = StreamingHttpResponse(replay_stream(), content_type="text/event-stream")
+                        replay_response = StreamingHttpResponse(as_asgi_stream(
+                            iter(replay_stream())), content_type="text/event-stream")
                         replay_response["Cache-Control"] = "no-cache"
                         replay_response["X-Accel-Buffering"] = "no"
                         replay_response["Idempotency-Replayed"] = "true"
@@ -919,7 +946,8 @@ class AIChatStreamView(APIView):
         selected_provider, selected_model = service.resolve_selection(
             conversation, data.get("provider"), data.get("model", ""))
         settings_obj = service.get_settings()
-        messages = service.build_messages(conversation, current_message=data["message"])
+        messages = service.build_messages(
+            conversation, current_message=data["message"])
         if data.get("system_prompt") and messages and messages[0].get("role") == "system":
             messages[0]["content"] = data["system_prompt"].strip()[:8000]
 
@@ -938,18 +966,21 @@ class AIChatStreamView(APIView):
                         provider=selected_provider or "",
                         model=selected_model,
                         task_type=data.get("task_type", "chat"),
-                        metadata={"requested_provider": selected_provider or "", "source_app": "ai", "source_action": "chat_stream", "explicit_provider_override": bool(data.get("provider")) and not data.get("use_task_routing", False), "use_task_routing": bool(data.get("use_task_routing", False))},
+                        metadata={"requested_provider": selected_provider or "", "source_app": "ai", "source_action": "chat_stream", "explicit_provider_override": bool(
+                            data.get("provider")) and not data.get("use_task_routing", False), "use_task_routing": bool(data.get("use_task_routing", False))},
                         idempotency_key=idempotency_key,
                     )
                 except Exception:
-                    logger.exception("AI streaming execution observability could not be started")
+                    logger.exception(
+                        "AI streaming execution observability could not be started")
 
                 for chunk in AIFallbackChainService.stream_completion(
                     messages=messages,
                     user=request.user,
                     preferred_provider=selected_provider,
                     model=selected_model or None,
-                    temperature=data.get("temperature") if data.get("temperature") is not None else settings_obj.temperature,
+                    temperature=data.get("temperature") if data.get(
+                        "temperature") is not None else settings_obj.temperature,
                     max_tokens=data.get("max_tokens"),
                     task_type=data.get("task_type", "chat"),
                     metadata={"source_app": "ai", "source_action": "chat_stream",
@@ -971,7 +1002,8 @@ class AIChatStreamView(APIView):
 
                 content = "".join(full).strip()
                 if not content:
-                    raise AIError("The AI provider returned an empty response.")
+                    raise AIError(
+                        "The AI provider returned an empty response.")
                 with transaction.atomic():
                     AIMessage.objects.create(
                         conversation=conversation,
@@ -1015,7 +1047,8 @@ class AIChatStreamView(APIView):
                             },
                         )
                     except Exception:
-                        logger.exception("AI streaming execution success could not be persisted")
+                        logger.exception(
+                            "AI streaming execution success could not be persisted")
                 if not meta_sent:
                     yield f"event: meta\ndata: {json.dumps({'conversation_id': conversation.id, 'provider': actual_provider, 'model': actual_model})}\n\n"
                 yield f"event: done\ndata: {json.dumps({'message_id': assistant.id, 'content': content}, ensure_ascii=False)}\n\n"
@@ -1033,13 +1066,16 @@ class AIChatStreamView(APIView):
                             genuine_result=False,
                             error_code="client_disconnected",
                             error_message="The client disconnected before the response was persisted.",
-                            metadata={"streaming": True, "cancelled_by_client": True},
+                            metadata={"streaming": True,
+                                      "cancelled_by_client": True},
                         )
                     except Exception:
-                        logger.exception("AI streaming cancellation could not be persisted")
+                        logger.exception(
+                            "AI streaming cancellation could not be persisted")
                 raise
             except Exception as exc:
-                logger.exception("AI streaming failed for user=%s", request.user.pk)
+                logger.exception(
+                    "AI streaming failed for user=%s", request.user.pk)
                 if execution is not None:
                     try:
                         ExecutionService.finish(
@@ -1048,15 +1084,18 @@ class AIChatStreamView(APIView):
                             provider=actual_provider,
                             model=actual_model,
                             genuine_result=False,
-                            error_code=getattr(exc, "category", "stream_error"),
+                            error_code=getattr(
+                                exc, "category", "stream_error"),
                             error_message=str(exc),
                             metadata={"streaming": True},
                         )
                     except Exception:
-                        logger.exception("AI streaming execution failure could not be persisted")
+                        logger.exception(
+                            "AI streaming execution failure could not be persisted")
                 if is_new_conversation and not persisted:
                     conversation.delete()
-                safe_error = str(exc) if isinstance(exc, AIError) else "AI streaming failed unexpectedly."
+                safe_error = str(exc) if isinstance(
+                    exc, AIError) else "AI streaming failed unexpectedly."
                 error_payload = {
                     "error": safe_error,
                     "error_code": getattr(exc, "category", "stream_error"),
@@ -1064,7 +1103,8 @@ class AIChatStreamView(APIView):
                 }
                 yield f"event: error\ndata: {json.dumps(error_payload, ensure_ascii=False)}\n\n"
 
-        response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
+        response = StreamingHttpResponse(as_asgi_stream(
+            iter(event_stream())), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"
         response["X-Accel-Buffering"] = "no"
         return response

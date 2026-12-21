@@ -1,604 +1,1061 @@
 <template>
-  <div class="ai-chat-page" :dir="direction">
-    <aside class="ai-sidebar" :class="{ 'is-collapsed': sidebarCollapsed }">
-      <div class="sidebar-brand">
-        <div class="brand-mark">AI</div>
-        <div v-if="!sidebarCollapsed">
-          <strong>AI Core</strong>
-          <small>So_Iam_OS</small>
+  <div
+    class="ai-chat-page flex h-screen w-full overflow-hidden bg-surface-50 dark:bg-surface-950 text-surface-900 dark:text-surface-0"
+    :dir="direction"
+  >
+    <!-- ==================== Sidebar ==================== -->
+    <aside
+      class="ai-sidebar flex flex-col border-e border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 transition-all duration-300 shrink-0"
+      :class="sidebarCollapsed ? 'w-18' : 'w-72 md:w-80'"
+    >
+      <!-- Brand Header -->
+      <div
+        class="flex items-center justify-between gap-2 p-3 border-b border-surface-200 dark:border-surface-800"
+      >
+        <div class="flex items-center gap-2.5 overflow-hidden">
+          <div
+            class="flex items-center justify-center w-9 h-9 rounded-xl bg-primary-600 text-white font-bold text-sm shrink-0 shadow-sm"
+          >
+            <i class="pi pi-sparkles text-base"></i>
+          </div>
+          <div v-if="!sidebarCollapsed" class="flex flex-col leading-tight truncate">
+            <strong class="text-sm font-bold text-surface-900 dark:text-surface-0">AI Core</strong>
+            <small class="text-[11px] text-surface-500 dark:text-surface-400">So_Iam_OS</small>
+          </div>
         </div>
-        <button
-          class="icon-btn"
-          type="button"
+        <prime_button
+          :icon="
+            sidebarCollapsed
+              ? 'pi pi-bars'
+              : direction === 'rtl'
+                ? 'pi pi-angle-right'
+                : 'pi pi-angle-left'
+          "
+          text
+          rounded
+          severity="secondary"
+          size="small"
+          v-tooltip.bottom="sidebarCollapsed ? 'فتح القائمة' : 'طي القائمة'"
           :aria-label="sidebarCollapsed ? 'فتح القائمة' : 'طي القائمة'"
           @click="sidebarCollapsed = !sidebarCollapsed"
-        >
-          {{ sidebarCollapsed ? '☰' : '‹' }}
-        </button>
+        />
       </div>
-      <button
-        v-if="!sidebarCollapsed"
-        class="primary-btn full"
-        type="button"
-        @click="startNewConversation"
-      >
-        ＋ محادثة جديدة
-        <HelpButton @click="showHelp('newConversation')" />
-      </button>
-      <div v-if="!sidebarCollapsed" class="conversation-list">
-        <div class="list-heading">
-          المحادثات <span>{{ conversations.length }}</span>
+
+      <!-- New Conversation Action -->
+      <div class="p-3">
+        <div class="flex items-center gap-1.5">
+          <prime_button
+            :label="sidebarCollapsed ? undefined : 'محادثة جديدة'"
+            icon="pi pi-plus"
+            class="w-full"
+            size="small"
+            v-tooltip.bottom="sidebarCollapsed ? 'محادثة جديدة' : undefined"
+            @click="startNewConversation"
+          />
+          <HelpButton v-if="!sidebarCollapsed" @click="showHelp('newConversation')" />
+        </div>
+      </div>
+
+      <!-- Conversations List -->
+      <div v-if="!sidebarCollapsed" class="flex-1 flex flex-col min-h-0 px-2 pb-2">
+        <div class="flex items-center justify-between px-2 py-1.5 mb-1">
+          <div class="flex items-center gap-2">
+            <span
+              class="text-xs font-semibold text-surface-500 dark:text-surface-400 uppercase tracking-wider"
+            >
+              المحادثات
+            </span>
+            <prime_badge :value="conversations.length" severity="secondary" />
+          </div>
           <HelpButton @click="showHelp('history')" />
         </div>
-        <div v-if="loadingConversations" class="muted center">جارٍ تحميل المحادثات…</div>
-        <div v-else-if="!conversations.length" class="muted center">
-          لا توجد محادثات محفوظة بعد.
-        </div>
-        <div
-          v-for="conversation in conversations"
-          :key="conversation.id"
-          class="conversation-item"
-          :class="{ active: conversation.id === activeConversationId }"
-        >
-          <button
-            class="conversation-select"
-            type="button"
+
+        <div class="flex-1 overflow-y-auto space-y-1 pr-0.5 custom-scrollbar">
+          <div
+            v-if="loadingConversations"
+            class="flex flex-col items-center justify-center py-8 gap-2 text-surface-500"
+          >
+            <prime_progress_spinner style="width: 28px; height: 28px" strokeWidth="4" />
+            <span class="text-xs">جارٍ تحميل المحادثات…</span>
+          </div>
+
+          <div
+            v-else-if="!conversations.length"
+            class="flex flex-col items-center justify-center py-10 px-4 text-center text-surface-400 dark:text-surface-500"
+          >
+            <i class="pi pi-comments text-3xl mb-2 opacity-60"></i>
+            <span class="text-xs">لا توجد محادثات محفوظة بعد.</span>
+          </div>
+
+          <div
+            v-for="conversation in conversations"
+            :key="conversation.id"
+            class="group flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 transition-colors cursor-pointer"
+            :class="
+              conversation.id === activeConversationId
+                ? 'bg-primary-50 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800'
+                : 'hover:bg-surface-100 dark:hover:bg-surface-800 text-surface-700 dark:text-surface-300 border border-transparent'
+            "
             @click="selectConversation(conversation.id)"
           >
-            <span class="conversation-icon">▤</span>
-            <span class="conversation-name">{{
-              conversation.title || `محادثة #${conversation.id}`
-            }}</span>
-          </button>
-          <div class="conversation-actions">
-            <button
-              class="mini-danger"
-              type="button"
-              title="أرشفة المحادثة"
-              aria-label="أرشفة المحادثة"
-              @click="archiveConversation(conversation.id)"
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <i
+                class="pi text-xs shrink-0"
+                :class="
+                  conversation.id === activeConversationId
+                    ? 'pi-comment text-primary-600 dark:text-primary-400'
+                    : 'pi-comments text-surface-400'
+                "
+              ></i>
+              <span class="text-xs font-medium truncate">
+                {{ conversation.title || `محادثة #${conversation.id}` }}
+              </span>
+            </div>
+            <div
+              class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+              @click.stop
             >
-              ×
-            </button>
-            <button
-              class="mini-danger"
-              type="button"
-              title="حذف المحادثة"
-              aria-label="حذف المحادثة"
-              @click="deleteConversation(conversation.id)"
-            >
-              ⌫
-            </button>
+              <prime_button
+                icon="pi pi-inbox"
+                text
+                rounded
+                severity="secondary"
+                size="small"
+                class="!w-6 !h-6"
+                v-tooltip.top="'أرشفة المحادثة'"
+                aria-label="أرشفة المحادثة"
+                @click="archiveConversation(conversation.id)"
+              />
+              <prime_button
+                icon="pi pi-trash"
+                text
+                rounded
+                severity="danger"
+                size="small"
+                class="!w-6 !h-6"
+                v-tooltip.top="'حذف المحادثة'"
+                aria-label="حذف المحادثة"
+                @click="deleteConversation(conversation.id)"
+              />
+            </div>
           </div>
         </div>
       </div>
-      <div v-if="!sidebarCollapsed" class="sidebar-footer">
-        <span class="status-dot" :class="{ online: backendAvailable }"></span>
-        {{ backendAvailable ? 'واجهة الخادم متاحة' : 'تعذر الاتصال بالخادم' }}
-        <HelpButton @click="showHelp('backendStatus')" />
-        <button
-          v-if="lastArchivedConversation"
-          class="text-btn"
-          type="button"
-          @click="restoreLastArchived"
+
+      <!-- Collapsed spacer -->
+      <div v-else class="flex-1"></div>
+
+      <!-- Sidebar Footer / Backend Status -->
+      <div
+        class="p-3 border-t border-surface-200 dark:border-surface-800 bg-surface-50/50 dark:bg-surface-900/80"
+      >
+        <div
+          class="flex items-center gap-2"
+          :class="sidebarCollapsed ? 'justify-center' : 'justify-between'"
         >
-          استعادة آخر محادثة
-        </button>
+          <div class="flex items-center gap-2 min-w-0">
+            <span
+              class="w-2.5 h-2.5 rounded-full shrink-0"
+              :class="
+                backendAvailable
+                  ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]'
+                  : 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.6)]'
+              "
+              v-tooltip.top="backendAvailable ? 'واجهة الخادم متاحة' : 'تعذر الاتصال بالخادم'"
+            ></span>
+            <span
+              v-if="!sidebarCollapsed"
+              class="text-xs font-medium truncate"
+              :class="
+                backendAvailable
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              "
+            >
+              {{ backendAvailable ? 'واجهة الخادم متاحة' : 'تعذر الاتصال بالخادم' }}
+            </span>
+          </div>
+          <HelpButton v-if="!sidebarCollapsed" @click="showHelp('backendStatus')" />
+        </div>
+
+        <prime_button
+          v-if="!sidebarCollapsed && lastArchivedConversation"
+          label="استعادة آخر محادثة"
+          icon="pi pi-history"
+          text
+          size="small"
+          severity="warn"
+          class="w-full mt-2 !justify-center"
+          @click="restoreLastArchived"
+        />
       </div>
     </aside>
 
-    <main class="ai-main">
-      <header class="topbar">
-        <div class="heading-block">
-          <div class="eyebrow">مساحة الذكاء الاصطناعي</div>
-          <h1>{{ activeConversationTitle }}</h1>
-          <p>إعداداتك تُحفظ في Backend عبر API، وليست مجرد قيم شكلية في الواجهة.</p>
-        </div>
-        <div class="topbar-actions">
-          <span class="provider-pill"
-            >{{ providerLabel(settings.preferred_provider) }} ·
-            {{ settings.preferred_model || 'النموذج الافتراضي' }}</span
+    <!-- ==================== Main Content ==================== -->
+    <main class="flex-1 flex flex-col min-w-0 h-full">
+      <!-- Topbar -->
+      <header
+        class="flex flex-wrap items-center justify-between gap-3 px-4 md:px-6 py-3 bg-surface-0 dark:bg-surface-900 border-b border-surface-200 dark:border-surface-800 shrink-0"
+      >
+        <div class="min-w-0">
+          <div
+            class="flex items-center gap-1.5 text-[11px] font-semibold text-primary-600 dark:text-primary-400 uppercase tracking-wider"
           >
-          <button
-            class="secondary-btn"
-            type="button"
+            <i class="pi pi-bolt text-[10px]"></i>
+            <span>مساحة الذكاء الاصطناعي</span>
+          </div>
+          <h1
+            class="text-base md:text-lg font-bold text-surface-900 dark:text-surface-0 truncate m-0"
+          >
+            {{ activeConversationTitle }}
+          </h1>
+          <p class="text-xs text-surface-500 dark:text-surface-400 hidden sm:block m-0">
+            إعداداتك تُحفظ في Backend عبر API، وليست مجرد قيم شكلية في الواجهة.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <prime_tag
+            severity="info"
+            class="!font-medium"
+            icon="pi pi-microchip-ai"
+            :value="`${providerLabel(settings.preferred_provider)} · ${settings.preferred_model || 'النموذج الافتراضي'}`"
+          />
+          <prime_button
+            label="سياق المحادثة"
+            icon="pi pi-code"
+            severity="secondary"
+            outlined
+            size="small"
             :disabled="!activeConversationId"
             @click="inspectContext"
-          >
-            سياق المحادثة
-          </button>
-          <button class="secondary-btn" type="button" @click="settingsOpen = true">
-            ⚙ الإعدادات
-            <HelpButton @click.stop="showHelp('settings')" />
-          </button>
+          />
+          <div class="flex items-center gap-1">
+            <prime_button
+              label="الإعدادات"
+              icon="pi pi-cog"
+              severity="secondary"
+              outlined
+              size="small"
+              @click="settingsOpen = true"
+            />
+            <HelpButton @click="showHelp('settings')" />
+          </div>
         </div>
       </header>
 
-      <section class="chat-stage" ref="messagesContainer">
-        <div v-if="!messages.length && !sending" class="welcome-panel">
-          <div class="welcome-orb">✦</div>
-          <h2>أهلًا بك في AI Core</h2>
-          <p>
-            اكتب سؤالك، أو اختر اقتراحًا للبدء. يمكنك تغيير المزود والنموذج وإدارة السياق وقوالب
-            التعليمات من الإعدادات.
-          </p>
-          <div class="suggestions">
-            <button type="button" @click="useSuggestion('ساعدني في تطوير مشروع Django وVue')">
-              تطوير Django وVue <span>↗</span>
+      <!-- Chat Stage -->
+      <section
+        ref="messagesContainer"
+        class="flex-1 overflow-y-auto px-4 md:px-6 py-5 space-y-5 custom-scrollbar"
+      >
+        <!-- Welcome State -->
+        <div
+          v-if="!messages.length && !sending"
+          class="max-w-2xl mx-auto my-8 md:my-16 text-center flex flex-col items-center gap-4"
+        >
+          <div
+            class="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-primary-500/20"
+          >
+            <i class="pi pi-sparkles text-3xl"></i>
+          </div>
+          <div class="space-y-1.5">
+            <h2 class="text-2xl font-bold text-surface-900 dark:text-surface-0 m-0">
+              أهلًا بك في AI Core
+            </h2>
+            <p
+              class="text-sm text-surface-600 dark:text-surface-400 max-w-lg mx-auto m-0 leading-relaxed"
+            >
+              اكتب سؤالك، أو اختر اقتراحًا للبدء. يمكنك تغيير المزود والنموذج وإدارة السياق وقوالب
+              التعليمات من الإعدادات.
+            </p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full mt-4">
+            <button
+              type="button"
+              class="flex flex-col items-start gap-2 p-4 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 hover:border-primary-400 dark:hover:border-primary-600 hover:shadow-md transition-all text-start cursor-pointer"
+              @click="useSuggestion('ساعدني في تطوير مشروع Django وVue')"
+            >
+              <i class="pi pi-code text-primary-600 dark:text-primary-400 text-lg"></i>
+              <span class="text-xs font-semibold text-surface-800 dark:text-surface-100">
+                تطوير Django وVue
+              </span>
+              <span class="text-[11px] text-surface-400 flex items-center gap-1">
+                استخدام الاقتراح <i class="pi pi-arrow-up-left text-[10px]"></i>
+              </span>
             </button>
-            <button type="button" @click="useSuggestion('أنشئ لي خطة تعلم عملية للغة Python')">
-              خطة تعلم Python <span>↗</span>
+            <button
+              type="button"
+              class="flex flex-col items-start gap-2 p-4 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 hover:border-primary-400 dark:hover:border-primary-600 hover:shadow-md transition-all text-start cursor-pointer"
+              @click="useSuggestion('أنشئ لي خطة تعلم عملية للغة Python')"
+            >
+              <i class="pi pi-graduation-cap text-emerald-600 dark:text-emerald-400 text-lg"></i>
+              <span class="text-xs font-semibold text-surface-800 dark:text-surface-100">
+                خطة تعلم Python
+              </span>
+              <span class="text-[11px] text-surface-400 flex items-center gap-1">
+                استخدام الاقتراح <i class="pi pi-arrow-up-left text-[10px]"></i>
+              </span>
             </button>
-            <button type="button" @click="useSuggestion('راجع هذه الفكرة وحدد الخطوات التالية')">
-              تخطيط الخطوات التالية <span>↗</span>
+            <button
+              type="button"
+              class="flex flex-col items-start gap-2 p-4 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 hover:border-primary-400 dark:hover:border-primary-600 hover:shadow-md transition-all text-start cursor-pointer"
+              @click="useSuggestion('راجع هذه الفكرة وحدد الخطوات التالية')"
+            >
+              <i class="pi pi-compass text-amber-600 dark:text-amber-400 text-lg"></i>
+              <span class="text-xs font-semibold text-surface-800 dark:text-surface-100">
+                تخطيط الخطوات التالية
+              </span>
+              <span class="text-[11px] text-surface-400 flex items-center gap-1">
+                استخدام الاقتراح <i class="pi pi-arrow-up-left text-[10px]"></i>
+              </span>
             </button>
           </div>
         </div>
 
+        <!-- Messages -->
         <article
           v-for="message in messages"
           :key="message.id || `${message.role}-${message.created_at || message.content}`"
-          class="message-row"
-          :class="message.role"
+          class="flex gap-3 max-w-4xl mx-auto"
+          :class="message.role === 'user' ? 'flex-row-reverse' : 'flex-row'"
         >
-          <div class="message-avatar">{{ message.role === 'assistant' ? '✦' : 'أنت' }}</div>
-          <div class="message-body">
-            <div class="message-meta">
-              <strong>{{
-                message.role === 'assistant'
-                  ? 'AI Core'
-                  : message.role === 'system'
-                    ? 'تعليمات'
-                    : 'أنت'
-              }}</strong>
+          <prime_avatar
+            :icon="
+              message.role === 'assistant'
+                ? 'pi pi-sparkles'
+                : message.role === 'system'
+                  ? 'pi pi-sliders-h'
+                  : 'pi pi-user'
+            "
+            shape="circle"
+            class="shrink-0 mt-1"
+            :class="
+              message.role === 'assistant'
+                ? '!bg-primary-600 !text-white'
+                : message.role === 'system'
+                  ? '!bg-amber-500 !text-white'
+                  : '!bg-surface-200 dark:!bg-surface-700 !text-surface-700 dark:!text-surface-200'
+            "
+          />
+
+          <div
+            class="flex flex-col gap-1 max-w-[85%] min-w-0"
+            :class="message.role === 'user' ? 'items-end' : 'items-start'"
+          >
+            <div
+              class="flex flex-wrap items-center gap-2 text-[11px] text-surface-500 dark:text-surface-400 px-1"
+            >
+              <strong class="font-semibold text-surface-700 dark:text-surface-200">
+                {{
+                  message.role === 'assistant'
+                    ? 'AI Core'
+                    : message.role === 'system'
+                      ? 'تعليمات'
+                      : 'أنت'
+                }}
+              </strong>
               <span v-if="message.created_at">{{ formatTime(message.created_at) }}</span>
               <span v-else-if="message.time">{{ message.time }}</span>
-              <span v-if="message.provider || message.model" class="model-meta"
-                >{{ message.provider || '' }} {{ message.model || '' }}</span
-              >
+              <prime_tag
+                v-if="message.provider || message.model"
+                severity="secondary"
+                class="!text-[10px] !py-0 !px-1.5"
+                :value="`${message.provider || ''} ${message.model || ''}`.trim()"
+              />
               <HelpButton
                 v-if="message.role === 'assistant'"
                 @click="showHelp('assistantMessage')"
               />
             </div>
-            <div class="message-bubble">
-              <MarkdownRenderer
-                v-if="message.role === 'assistant'"
-                :content="message.content"
-              /><span v-else>{{ message.content }}</span>
+
+            <div
+              class="rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm break-words w-full"
+              :class="
+                message.role === 'user'
+                  ? 'bg-primary-600 text-white rounded-te-sm'
+                  : 'bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 text-surface-800 dark:text-surface-100 rounded-ts-sm'
+              "
+            >
+              <div v-if="message.role === 'assistant'">
+                <MarkdownRenderer v-if="message.content" :content="message.content" />
+                <div
+                  v-else-if="message.streaming"
+                  class="flex items-center gap-2 text-surface-400 text-xs py-1"
+                >
+                  <prime_progress_spinner style="width: 16px; height: 16px" strokeWidth="5" />
+                  <span>جارٍ التوليد...</span>
+                </div>
+              </div>
+              <span v-else class="whitespace-pre-wrap">{{ message.content }}</span>
             </div>
           </div>
         </article>
 
-        <div v-if="errorMessage" class="error-banner" role="alert">
-          <span>⚠ {{ errorMessage }}</span>
-          <button type="button" @click="errorMessage = ''" aria-label="إغلاق الخطأ">×</button>
+        <!-- Error Banner -->
+        <div v-if="errorMessage" class="max-w-4xl mx-auto">
+          <prime_message severity="error" closable @close="errorMessage = ''">
+            {{ errorMessage }}
+          </prime_message>
         </div>
       </section>
 
-      <footer class="composer-wrap">
-        <div class="composer-controls">
-          <div class="control-chip routing-mode-control">
-            <label>
-              <input v-model="useTaskRouting" type="checkbox" />
-              <span>توجيه حسب سياسة المهمة</span>
-            </label>
-            <HelpButton @click="showHelp('taskRouting')" />
+      <!-- Composer Footer -->
+      <footer
+        class="border-t border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 px-4 md:px-6 py-3 shrink-0"
+      >
+        <div class="max-w-4xl mx-auto space-y-2.5">
+          <!-- Inline Controls -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <div
+                class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700"
+              >
+                <prime_toggle_switch v-model="useTaskRouting" inputId="task-routing-switch" />
+                <label
+                  for="task-routing-switch"
+                  class="text-xs font-medium text-surface-700 dark:text-surface-200 cursor-pointer"
+                >
+                  توجيه حسب سياسة المهمة
+                </label>
+                <HelpButton @click="showHelp('taskRouting')" />
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <prime_select
+                  v-model="settings.preferred_provider"
+                  :options="providerOptions"
+                  optionLabel="label"
+                  optionValue="value"
+                  size="small"
+                  class="w-36"
+                  @change="onProviderChange"
+                />
+                <HelpButton @click="showHelp('provider')" />
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <prime_select
+                  v-model="settings.preferred_model"
+                  :options="modelSelectOptions"
+                  optionLabel="label"
+                  optionValue="value"
+                  placeholder="النموذج الافتراضي"
+                  :loading="modelsLoading"
+                  :disabled="modelsLoading"
+                  size="small"
+                  class="w-44"
+                  filter
+                />
+                <HelpButton @click="showHelp('model')" />
+              </div>
+            </div>
+
+            <prime_button
+              :label="savingSettings ? 'جارٍ الحفظ…' : 'حفظ الإعدادات'"
+              icon="pi pi-save"
+              text
+              size="small"
+              :loading="savingSettings"
+              @click="saveSettings"
+            />
           </div>
-          <label class="control-chip">
-            <span>المزود</span>
-            <select v-model="settings.preferred_provider" @change="onProviderChange">
-              <option value="ollama">Ollama</option>
-              <option value="openai">OpenAI</option>
-              <option value="gemini">Google Gemini</option>
-              <option value="deepseek">DeepSeek</option>
-              <option value="openrouter">OpenRouter</option>
-            </select>
-            <HelpButton @click="showHelp('provider')" />
-          </label>
-          <label class="control-chip model-chip">
-            <span>النموذج</span>
-            <select v-model="settings.preferred_model" :disabled="modelsLoading">
-              <option value="">استخدم الافتراضي</option>
-              <option v-for="model in availableModels" :key="model.value" :value="model.value">
-                {{ model.label }}
-              </option>
-            </select>
-            <HelpButton @click="showHelp('model')" />
-          </label>
-          <button class="text-btn" type="button" @click="saveSettings" :disabled="savingSettings">
-            {{ savingSettings ? 'جارٍ الحفظ…' : 'حفظ الإعدادات' }}
-          </button>
-        </div>
-        <div class="composer">
-          <textarea
-            v-model="draft"
-            rows="1"
-            :disabled="sending"
-            placeholder="اكتب رسالتك هنا… (Enter للإرسال، Shift+Enter لسطر جديد)"
-            @keydown="onComposerKeydown"
-          ></textarea>
-          <button
-            class="send-btn"
-            type="button"
-            :disabled="!sending && !draft.trim()"
-            @click="sending ? cancelStream() : sendMessage()"
+
+          <!-- Input Area -->
+          <div
+            class="flex items-end gap-2 p-2 rounded-2xl border border-surface-300 dark:border-surface-700 bg-surface-50 dark:bg-surface-950 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/20 transition-all"
           >
-            {{ sending ? 'إيقاف' : 'إرسال ↑' }}
-          </button>
-        </div>
-        <div class="composer-foot">
-          <span>قد تحتاج بعض المزودات إلى بيانات اعتماد محفوظة في إعداداتك.</span>
-          <button type="button" class="text-btn" @click="settingsOpen = true">
-            إدارة المزودات والقوالب <HelpButton @click.stop="showHelp('providerSettings')" />
-          </button>
+            <prime_textarea
+              v-model="draft"
+              rows="1"
+              autoResize
+              :disabled="sending"
+              placeholder="اكتب رسالتك هنا… (Enter للإرسال، Shift+Enter لسطر جديد)"
+              class="flex-1 !border-0 !bg-transparent !shadow-none !ring-0 max-h-40 text-sm"
+              @keydown="onComposerKeydown"
+            />
+            <prime_button
+              :label="sending ? 'إيقاف' : 'إرسال'"
+              :icon="sending ? 'pi pi-stop-circle' : 'pi pi-send'"
+              :severity="sending ? 'danger' : 'primary'"
+              size="small"
+              class="!rounded-xl shrink-0"
+              :disabled="!sending && !draft.trim()"
+              @click="sending ? cancelStream() : sendMessage()"
+            />
+          </div>
+
+          <!-- Footer Hint -->
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-surface-500 dark:text-surface-400 px-1"
+          >
+            <span>قد تحتاج بعض المزودات إلى بيانات اعتماد محفوظة في إعداداتك.</span>
+            <div class="flex items-center gap-1">
+              <prime_button
+                label="إدارة المزودات والقوالب"
+                icon="pi pi-sliders-h"
+                text
+                size="small"
+                class="!p-0 !text-[11px]"
+                @click="settingsOpen = true"
+              />
+              <HelpButton @click="showHelp('providerSettings')" />
+            </div>
+          </div>
         </div>
       </footer>
     </main>
 
-    <div v-if="contextDialog" class="modal-backdrop" @click.self="contextDialog = false">
-      <section
-        class="settings-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="context-title"
-      >
-        <header class="modal-header">
-          <div>
-            <span class="eyebrow">CONVERSATION CONTEXT</span>
-            <h2 id="context-title">فحص سياق المحادثة</h2>
-          </div>
-          <button class="icon-btn" type="button" aria-label="إغلاق" @click="contextDialog = false">
-            ×
-          </button>
-        </header>
-        <p v-if="contextLoading" class="muted">جارٍ تحميل السياق...</p>
-        <pre v-else class="context-json">{{ JSON.stringify(conversationContext, null, 2) }}</pre>
-        <div v-if="contextError" class="error-banner" role="alert">{{ contextError }}</div>
-      </section>
-    </div>
-
-    <!-- Settings drawer -->
-    <div v-if="settingsOpen" class="modal-backdrop" @click.self="settingsOpen = false">
-      <section
-        class="settings-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
-      >
-        <header class="modal-header">
-          <div>
-            <span class="eyebrow">تحكم متصل بالـ Backend</span>
-            <h2 id="settings-title">إعدادات AI Core</h2>
-          </div>
-          <button class="icon-btn" type="button" aria-label="إغلاق" @click="settingsOpen = false">
-            ×
-          </button>
-        </header>
-        <div class="settings-tabs">
-          <button
-            v-for="tab in settingsTabs"
-            :key="tab.id"
-            type="button"
-            :class="{ selected: settingsTab === tab.id }"
-            @click="settingsTab = tab.id"
+    <!-- ==================== Context Inspection Dialog ==================== -->
+    <prime_dialog
+      v-model:visible="contextDialog"
+      modal
+      :style="{ width: '48rem', maxWidth: '95vw' }"
+      :dir="direction"
+    >
+      <template #header>
+        <div class="flex flex-col">
+          <span
+            class="text-[11px] font-semibold text-primary-600 dark:text-primary-400 uppercase tracking-wider"
           >
-            {{ tab.label }} <HelpButton @click.stop="showHelp(tab.help)" />
-          </button>
+            CONVERSATION CONTEXT
+          </span>
+          <h2 class="text-lg font-bold m-0">فحص سياق المحادثة</h2>
         </div>
+      </template>
 
-        <div v-if="settingsTab === 'general'" class="settings-content">
-          <div class="settings-section-title">
-            <h3>إعدادات التشغيل</h3>
-            <HelpButton @click="showHelp('generalSettings')" />
-          </div>
-          <label class="field-label"
-            >المزود الافتراضي <HelpButton @click="showHelp('provider')" />
-            <select v-model="settings.preferred_provider" @change="onProviderChange">
-              <option value="ollama">Ollama (محلي)</option>
-              <option value="openai">OpenAI</option>
-              <option value="gemini">Google Gemini</option>
-              <option value="deepseek">DeepSeek</option>
-              <option value="openrouter">OpenRouter</option>
-            </select>
-          </label>
-          <label class="field-label"
-            >النموذج الافتراضي <HelpButton @click="showHelp('model')" />
-            <div class="inline-field">
-              <select v-model="settings.preferred_model">
-                <option value="">استخدم الافتراضي</option>
-                <option v-for="model in availableModels" :key="model.value" :value="model.value">
-                  {{ model.label }}
-                </option>
-              </select>
-              <button
-                class="secondary-btn"
-                type="button"
-                @click="loadModels"
-                :disabled="modelsLoading"
-              >
-                {{ modelsLoading ? 'جارٍ الفحص…' : 'تحديث النماذج' }}</button
-              ><button
-                class="secondary-btn"
-                type="button"
-                @click="testProvider"
-                :disabled="modelsLoading"
-              >
-                اختبار الاتصال
-              </button>
+      <div
+        v-if="contextLoading"
+        class="flex items-center justify-center py-8 gap-2 text-surface-500"
+      >
+        <prime_progress_spinner style="width: 24px; height: 24px" strokeWidth="4" />
+        <span class="text-sm">جارٍ تحميل السياق...</span>
+      </div>
+      <pre
+        v-else-if="conversationContext"
+        class="p-4 rounded-xl bg-surface-900 text-emerald-300 text-xs overflow-auto max-h-96 font-mono"
+        dir="ltr"
+        >{{ JSON.stringify(conversationContext, null, 2) }}</pre>
+      <prime_message v-if="contextError" severity="error" class="mt-3">
+        {{ contextError }}
+      </prime_message>
+    </prime_dialog>
+
+    <!-- ==================== Settings Dialog ==================== -->
+    <prime_dialog
+      v-model:visible="settingsOpen"
+      modal
+      :style="{ width: '46rem', maxWidth: '96vw' }"
+      :dir="direction"
+    >
+      <template #header>
+        <div class="flex flex-col">
+          <span
+            class="text-[11px] font-semibold text-primary-600 dark:text-primary-400 uppercase tracking-wider"
+          >
+            تحكم متصل بالـ Backend
+          </span>
+          <h2 class="text-lg font-bold m-0 flex items-center gap-2">
+            <i class="pi pi-cog text-primary-600"></i>
+            إعدادات AI Core
+          </h2>
+        </div>
+      </template>
+
+      <!-- Tabs -->
+      <div class="mb-4">
+        <prime_select_button
+          v-model="settingsTab"
+          :options="settingsTabs"
+          optionLabel="label"
+          optionValue="id"
+          :allowEmpty="false"
+          class="w-full"
+        >
+          <template #option="{ option }">
+            <div class="flex items-center gap-1.5 text-xs">
+              <i :class="option.icon"></i>
+              <span>{{ option.label }}</span>
             </div>
-          </label>
-          <label class="switch-row"
-            ><span
-              ><strong>استخدام سياق التطبيق</strong
-              ><small>يسمح للخادم بإضافة سياق المستخدم المتاح له وفق الكود الحالي.</small></span
-            >
-            <input type="checkbox" v-model="settings.context_enabled" /><HelpButton
-              @click="showHelp('context')"
-            />
-          </label>
-          <label class="field-label"
-            >الحد الأقصى لسياق التوكنز
-            <HelpButton @click="showHelp('maxContextTokens')" />
-            <input
-              v-model.number="settings.max_context_tokens"
-              type="number"
-              min="256"
-              max="100000"
-              step="256"
-            />
-          </label>
-          <label class="field-label"
-            >قالب التعليمات الافتراضي
-            <select v-model="settings.default_prompt_profile">
-              <option :value="null">بدون قالب افتراضي</option>
-              <option v-for="profile in promptProfiles" :key="profile.id" :value="profile.id">
-                {{ profile.name }}
-              </option>
-            </select>
-          </label>
-          <label class="switch-row"
-            ><span
-              ><strong>تفعيل البث المباشر</strong
-              ><small>تفضيل Streaming عند إرسال رسائل المحادثة.</small></span
-            >
-            <input type="checkbox" v-model="settings.streaming_enabled" />
-          </label>
-          <label class="switch-row"
-            ><span
-              ><strong>تفعيل Fallback</strong
-              ><small
-                >السماح بالانتقال لمزود بديل عند فشل المزود الأساسي وفق سياسة الخادم.</small
-              ></span
-            >
-            <input type="checkbox" v-model="settings.fallback_enabled" />
-          </label>
-          <label class="field-label"
-            >Temperature
-            <input v-model.number="settings.temperature" type="number" min="0" max="2" step="0.1" />
-          </label>
-          <label class="field-label"
-            >مهلة الاتصال بالثواني
-            <input v-model.number="settings.timeout_seconds" type="number" min="5" max="600" />
-            <small class="info-note"
-              >مهلة انتظار رد النموذج (5–600 ثانية). يتحقق الخادم من الحدود. القيمة الافتراضية 35
-              تعني استخدام مهلة المزود (Ollama: 120 ثانية افتراضيًا)؛ للنماذج المحلية الكبيرة استخدم
-              180 أو أكثر.</small
-            >
-          </label>
-          <p class="info-note">
-            هذه هي إعدادات AISettings التي يدعمها الـ API الحالي. لا تعرض هذه الشاشة خيارات لا يوجد
-            لها endpoint فعلي.
-          </p>
-          <button
-            class="primary-btn"
-            type="button"
-            @click="saveSettings"
-            :disabled="savingSettings"
-          >
-            {{ savingSettings ? 'جارٍ الحفظ…' : 'حفظ الإعدادات' }}
-          </button>
+          </template>
+        </prime_select_button>
+      </div>
+
+      <!-- Tab: General -->
+      <div v-if="settingsTab === 'general'" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold m-0 flex items-center gap-2">
+            <i class="pi pi-sliders-v text-primary-500"></i> إعدادات التشغيل
+          </h3>
+          <HelpButton @click="showHelp('generalSettings')" />
         </div>
 
-        <div v-else-if="settingsTab === 'credentials'" class="settings-content">
-          <div class="settings-section-title">
-            <h3>بيانات اعتماد المزودين</h3>
-            <HelpButton @click="showHelp('credentials')" />
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold flex items-center gap-1">
+              المزود الافتراضي <HelpButton @click="showHelp('provider')" />
+            </label>
+            <prime_select
+              v-model="settings.preferred_provider"
+              :options="providerOptions"
+              optionLabel="label"
+              optionValue="value"
+              @change="onProviderChange"
+            />
           </div>
-          <p class="muted">
-            يُرسل المفتاح إلى الخادم فقط. لا تتم قراءة المفتاح المحفوظ أو عرضه مرة أخرى في الواجهة.
-          </p>
-          <div class="credential-list">
-            <div
-              v-for="credential in credentials"
-              :key="credential.provider"
-              class="credential-item"
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold flex items-center gap-1">
+              النموذج الافتراضي <HelpButton @click="showHelp('model')" />
+            </label>
+            <prime_select
+              v-model="settings.preferred_model"
+              :options="modelSelectOptions"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="استخدم الافتراضي"
+              :loading="modelsLoading"
+              filter
+            />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <prime_button
+            :label="modelsLoading ? 'جارٍ الفحص…' : 'تحديث النماذج'"
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            size="small"
+            :disabled="modelsLoading"
+            @click="loadModels"
+          />
+          <prime_button
+            label="اختبار الاتصال"
+            icon="pi pi-wifi"
+            severity="info"
+            outlined
+            size="small"
+            :disabled="modelsLoading"
+            @click="testProvider"
+          />
+        </div>
+
+        <prime_divider />
+
+        <div class="space-y-3">
+          <div
+            class="flex items-center justify-between gap-4 p-3 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900"
+          >
+            <div>
+              <strong class="text-xs block">استخدام سياق التطبيق</strong>
+              <small class="text-[11px] text-surface-500">
+                يسمح للخادم بإضافة سياق المستخدم المتاح له وفق الكود الحالي.
+              </small>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <prime_toggle_switch v-model="settings.context_enabled" />
+              <HelpButton @click="showHelp('context')" />
+            </div>
+          </div>
+
+          <div
+            class="flex items-center justify-between gap-4 p-3 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900"
+          >
+            <div>
+              <strong class="text-xs block">تفعيل البث المباشر</strong>
+              <small class="text-[11px] text-surface-500">
+                تفضيل Streaming عند إرسال رسائل المحادثة.
+              </small>
+            </div>
+            <prime_toggle_switch v-model="settings.streaming_enabled" />
+          </div>
+
+          <div
+            class="flex items-center justify-between gap-4 p-3 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900"
+          >
+            <div>
+              <strong class="text-xs block">تفعيل Fallback</strong>
+              <small class="text-[11px] text-surface-500">
+                السماح بالانتقال لمزود بديل عند فشل المزود الأساسي وفق سياسة الخادم.
+              </small>
+            </div>
+            <prime_toggle_switch v-model="settings.fallback_enabled" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold flex items-center gap-1">
+              الحد الأقصى لسياق التوكنز <HelpButton @click="showHelp('maxContextTokens')" />
+            </label>
+            <prime_input_number
+              v-model="settings.max_context_tokens"
+              :min="256"
+              :max="100000"
+              :step="256"
+              showButtons
+            />
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold">قالب التعليمات الافتراضي</label>
+            <prime_select
+              v-model="settings.default_prompt_profile"
+              :options="promptSelectOptions"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="بدون قالب افتراضي"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold">Temperature</label>
+            <prime_input_number
+              v-model="settings.temperature"
+              :min="0"
+              :max="2"
+              :step="0.1"
+              :minFractionDigits="1"
+              :maxFractionDigits="2"
+              showButtons
+            />
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold">مهلة الاتصال بالثواني</label>
+            <prime_input_number
+              v-model="settings.timeout_seconds"
+              :min="5"
+              :max="600"
+              showButtons
+            />
+          </div>
+        </div>
+
+        <prime_message severity="secondary" :closable="false">
+          <span class="text-xs">
+            مهلة انتظار رد النموذج (5–600 ثانية). القيمة الافتراضية 35 تعني استخدام مهلة المزود
+            (Ollama: 120 ثانية افتراضيًا)؛ للنماذج المحلية الكبيرة استخدم 180 أو أكثر.
+          </span>
+        </prime_message>
+
+        <div class="flex justify-end">
+          <prime_button
+            :label="savingSettings ? 'جارٍ الحفظ…' : 'حفظ الإعدادات'"
+            icon="pi pi-save"
+            :loading="savingSettings"
+            @click="saveSettings"
+          />
+        </div>
+      </div>
+
+      <!-- Tab: Credentials -->
+      <div v-else-if="settingsTab === 'credentials'" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold m-0 flex items-center gap-2">
+            <i class="pi pi-key text-primary-500"></i> بيانات اعتماد المزودين
+          </h3>
+          <HelpButton @click="showHelp('credentials')" />
+        </div>
+
+        <p class="text-xs text-surface-500 m-0">
+          يُرسل المفتاح إلى الخادم فقط. لا تتم قراءة المفتاح المحفوظ أو عرضه مرة أخرى في الواجهة.
+        </p>
+
+        <div class="space-y-2">
+          <div
+            v-for="credential in credentials"
+            :key="credential.provider"
+            class="flex items-center justify-between p-3 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900"
+          >
+            <div class="flex items-center gap-2.5">
+              <i class="pi pi-shield text-surface-400"></i>
+              <div>
+                <strong class="text-xs block">{{ providerLabel(credential.provider) }}</strong>
+                <prime_tag
+                  :severity="credential.has_api_key ? 'success' : 'secondary'"
+                  :value="credential.has_api_key ? 'مفتاح محفوظ' : 'لا يوجد مفتاح'"
+                  class="!text-[10px] !py-0"
+                />
+              </div>
+            </div>
+            <prime_button
+              v-if="credential.has_api_key"
+              label="حذف المفتاح"
+              icon="pi pi-trash"
+              severity="danger"
+              outlined
+              size="small"
+              @click="removeCredential(credential.provider)"
+            />
+          </div>
+          <div v-if="!credentials.length" class="text-xs text-surface-400 text-center py-4">
+            لم يتم إعداد بيانات اعتماد بعد.
+          </div>
+        </div>
+
+        <prime_divider />
+
+        <div
+          class="space-y-3 p-4 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900"
+        >
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold">المزود</label>
+            <prime_select
+              v-model="credentialForm.provider"
+              :options="providerOptions"
+              optionLabel="label"
+              optionValue="value"
+            />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold">مفتاح API (يُترك فارغًا إذا لم ترد تغييره)</label>
+            <prime_input_password
+              v-model="credentialForm.api_key"
+              :feedback="false"
+              toggleMask
+              fluid
+              placeholder="أدخل المفتاح الجديد"
+            />
+          </div>
+          <prime_button
+            :label="credentialsBusy ? 'جارٍ الحفظ…' : 'حفظ بيانات الاعتماد'"
+            icon="pi pi-lock"
+            :loading="credentialsBusy"
+            :disabled="!credentialForm.api_key.trim() || credentialsBusy"
+            @click="saveCredentialAction"
+          />
+        </div>
+      </div>
+
+      <!-- Tab: Prompts -->
+      <div v-else-if="settingsTab === 'prompts'" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold m-0 flex items-center gap-2">
+            <i class="pi pi-file-edit text-primary-500"></i> قوالب التعليمات (Prompt Profiles)
+          </h3>
+          <HelpButton @click="showHelp('prompts')" />
+        </div>
+
+        <div class="space-y-2">
+          <div
+            v-for="profile in promptProfiles"
+            :key="profile.id"
+            class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-surface-200 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-900 transition-colors"
+          >
+            <button
+              type="button"
+              class="flex-1 flex items-center justify-between text-start cursor-pointer bg-transparent border-0"
+              @click="editPrompt(profile)"
             >
               <div>
-                <strong>{{ providerLabel(credential.provider) }}</strong
-                ><small>{{ credential.has_api_key ? 'مفتاح محفوظ' : 'لا يوجد مفتاح' }}</small>
+                <strong class="text-xs block text-surface-900 dark:text-surface-0">{{
+                  profile.name
+                }}</strong>
+                <small class="text-[11px] text-surface-500">
+                  {{ profile.is_default ? 'القالب الافتراضي' : 'اضغط للتعديل' }}
+                </small>
               </div>
-              <button
-                v-if="credential.has_api_key"
-                class="danger-btn"
-                type="button"
-                @click="removeCredential(credential.provider)"
-              >
-                حذف المفتاح
-              </button>
-            </div>
-            <div v-if="!credentials.length" class="muted">لم يتم إعداد بيانات اعتماد بعد.</div>
-          </div>
-          <div class="credential-form">
-            <label class="field-label"
-              >المزود
-              <select v-model="credentialForm.provider">
-                <option value="openai">OpenAI</option>
-                <option value="gemini">Google Gemini</option>
-                <option value="deepseek">DeepSeek</option>
-                <option value="openrouter">OpenRouter</option>
-                <option value="ollama">Ollama</option>
-              </select>
-            </label>
-            <label class="field-label"
-              >مفتاح API (يُترك فارغًا إذا لم ترد تغييره)
-              <input
-                v-model="credentialForm.api_key"
-                type="password"
-                autocomplete="new-password"
-                placeholder="أدخل المفتاح الجديد"
+              <prime_tag
+                v-if="profile.is_default"
+                value="افتراضي"
+                severity="success"
+                class="!text-[10px]"
               />
-            </label>
-            <button
-              class="primary-btn"
-              type="button"
-              @click="saveCredentialAction"
-              :disabled="!credentialForm.api_key.trim() || credentialsBusy"
-            >
-              {{ credentialsBusy ? 'جارٍ الحفظ…' : 'حفظ بيانات الاعتماد' }}
             </button>
+            <prime_button
+              icon="pi pi-trash"
+              text
+              rounded
+              severity="danger"
+              size="small"
+              v-tooltip.top="'حذف القالب'"
+              @click="deletePrompt(profile.id)"
+            />
           </div>
         </div>
 
-        <div v-else-if="settingsTab === 'prompts'" class="settings-content">
-          <div class="settings-section-title">
-            <h3>قوالب التعليمات (Prompt Profiles)</h3>
-            <HelpButton @click="showHelp('prompts')" />
-          </div>
-          <div class="prompt-list">
-            <div v-for="profile in promptProfiles" :key="profile.id" class="prompt-item">
-              <button class="prompt-pick" type="button" @click="editPrompt(profile)">
-                <strong>{{ profile.name }}</strong
-                ><small>{{ profile.is_default ? 'القالب الافتراضي' : 'اضغط للتعديل' }}</small>
-              </button>
-              <button
-                class="mini-danger"
-                type="button"
-                title="حذف القالب"
-                @click="deletePrompt(profile.id)"
-              >
-                ×
-              </button>
-            </div>
-          </div>
-          <div class="prompt-editor">
-            <h4>{{ promptForm.id ? 'تعديل القالب' : 'إنشاء قالب جديد' }}</h4>
-            <label class="field-label"
-              >اسم القالب <input v-model="promptForm.name" maxlength="120"
-            /></label>
-            <label class="field-label"
-              >System Prompt <HelpButton @click="showHelp('systemPrompt')" /><textarea
-                v-model="promptForm.system_prompt"
-                rows="4"
-              ></textarea>
-            </label>
-            <label class="field-label"
-              >تعليمات السياق
-              <textarea v-model="promptForm.context_instructions" rows="3"></textarea>
-            </label>
-            <div class="two-fields">
-              <label class="field-label"
-                >Temperature
-                <input
-                  v-model.number="promptForm.temperature"
-                  type="number"
-                  min="0"
-                  max="2"
-                  step="0.1"
-              /></label>
-              <label class="field-label"
-                >Max tokens <input v-model.number="promptForm.max_tokens" type="number" min="1"
-              /></label>
-            </div>
-            <label class="switch-row"
-              ><span
-                ><strong>اجعل القالب افتراضيًا</strong
-                ><small>سيستخدمه Backend عند بناء سياق المحادثة.</small></span
-              ><input type="checkbox" v-model="promptForm.is_default"
-            /></label>
-            <div class="button-row">
-              <button
-                class="primary-btn"
-                type="button"
-                @click="savePrompt"
-                :disabled="promptsBusy || !promptForm.name.trim()"
-              >
-                {{ promptsBusy ? 'جارٍ الحفظ…' : 'حفظ القالب' }}
-              </button>
-              <button class="secondary-btn" type="button" @click="resetPromptForm">
-                قالب جديد
-              </button>
-            </div>
-          </div>
-        </div>
+        <prime_divider />
 
-        <div v-else class="settings-content">
-          <div class="settings-section-title">
-            <h3>حول الاتصال والحدود</h3>
-            <HelpButton @click="showHelp('backendStatus')" />
+        <div
+          class="space-y-3 p-4 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900"
+        >
+          <h4 class="text-xs font-bold m-0">
+            {{ promptForm.id ? 'تعديل القالب' : 'إنشاء قالب جديد' }}
+          </h4>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold">اسم القالب</label>
+            <prime_input_text v-model="promptForm.name" maxlength="120" fluid />
           </div>
-          <div class="status-card">
-            <span class="status-dot" :class="{ online: backendAvailable }"></span>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold flex items-center gap-1">
+              System Prompt <HelpButton @click="showHelp('systemPrompt')" />
+            </label>
+            <prime_textarea v-model="promptForm.system_prompt" rows="3" fluid />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-semibold">تعليمات السياق</label>
+            <prime_textarea v-model="promptForm.context_instructions" rows="2" fluid />
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="flex flex-col gap-1.5">
+              <label class="text-xs font-semibold">Temperature</label>
+              <prime_input_number
+                v-model="promptForm.temperature"
+                :min="0"
+                :max="2"
+                :step="0.1"
+                :minFractionDigits="1"
+              />
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label class="text-xs font-semibold">Max tokens</label>
+              <prime_input_number v-model="promptForm.max_tokens" :min="1" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-1">
             <div>
-              <strong>{{ backendAvailable ? 'تم الاتصال بنجاح' : 'الاتصال غير مؤكد' }}</strong
-              ><small>{{
+              <strong class="text-xs block">اجعل القالب افتراضيًا</strong>
+              <small class="text-[11px] text-surface-500">
+                سيستخدمه Backend عند بناء سياق المحادثة.
+              </small>
+            </div>
+            <prime_toggle_switch v-model="promptForm.is_default" />
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2">
+            <prime_button
+              :label="promptsBusy ? 'جارٍ الحفظ…' : 'حفظ القالب'"
+              icon="pi pi-save"
+              :loading="promptsBusy"
+              :disabled="promptsBusy || !promptForm.name.trim()"
+              @click="savePrompt"
+            />
+            <prime_button
+              label="قالب جديد"
+              icon="pi pi-plus"
+              severity="secondary"
+              outlined
+              @click="resetPromptForm"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Status -->
+      <div v-else class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold m-0 flex items-center gap-2">
+            <i class="pi pi-server text-primary-500"></i> حول الاتصال والحدود
+          </h3>
+          <HelpButton @click="showHelp('backendStatus')" />
+        </div>
+
+        <div
+          class="flex items-center gap-3 p-4 rounded-xl border"
+          :class="
+            backendAvailable
+              ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30'
+              : 'border-rose-200 dark:border-rose-800 bg-rose-50/50 dark:bg-rose-950/30'
+          "
+        >
+          <span
+            class="w-3 h-3 rounded-full shrink-0"
+            :class="backendAvailable ? 'bg-emerald-500' : 'bg-rose-500'"
+          ></span>
+          <div>
+            <strong class="text-sm block">
+              {{ backendAvailable ? 'تم الاتصال بنجاح' : 'الاتصال غير مؤكد' }}
+            </strong>
+            <small class="text-xs text-surface-600 dark:text-surface-400">
+              {{
                 backendAvailable
                   ? 'تم تحميل إعدادات AI من API.'
                   : 'افحص تسجيل الدخول وعنوان API والخادم.'
-              }}</small>
-            </div>
+              }}
+            </small>
           </div>
-          <p class="info-note">
+        </div>
+
+        <prime_message severity="info" :closable="false">
+          <span class="text-xs">
             المحادثات والإعدادات والقوالب وبيانات الاعتماد تتعامل مع نقاط API الموجودة. مراقبة
             التنفيذ، حدود الميزانية، وسجل التدقيق لا يتم تمثيلها هنا كميزات فعالة لأنها تحتاج إلى
             endpoints إضافية في Backend.
-          </p>
-          <button class="secondary-btn" type="button" @click="refreshAll">
-            إعادة تحميل بيانات الخادم
-          </button>
-        </div>
-        <div
-          v-if="settingsNotice"
-          class="notice"
-          :class="{ error: settingsNoticeType === 'error' }"
-          role="status"
-        >
-          {{ settingsNotice }}
-        </div>
-      </section>
-    </div>
+          </span>
+        </prime_message>
 
-    <!-- Contextual help popup -->
-    <div
-      v-if="helpDialog.open"
-      class="modal-backdrop help-backdrop"
-      @click.self="helpDialog.open = false"
+        <prime_button
+          label="إعادة تحميل بيانات الخادم"
+          icon="pi pi-refresh"
+          severity="secondary"
+          outlined
+          @click="refreshAll"
+        />
+      </div>
+
+      <prime_message
+        v-if="settingsNotice"
+        :severity="settingsNoticeType === 'error' ? 'error' : 'success'"
+        class="mt-4"
+        closable
+        @close="settingsNotice = ''"
+      >
+        {{ settingsNotice }}
+      </prime_message>
+    </prime_dialog>
+
+    <!-- ==================== Help Dialog ==================== -->
+    <prime_dialog
+      v-model:visible="helpDialog.open"
+      modal
+      :style="{ width: '28rem', maxWidth: '92vw' }"
+      :dir="direction"
     >
-      <section class="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
-        <header class="modal-header">
-          <div>
-            <span class="eyebrow">مركز المساعدة</span>
-            <h2 id="help-title">{{ helpDialog.title }}</h2>
-          </div>
-          <button
-            class="icon-btn"
-            type="button"
-            aria-label="إغلاق"
-            @click="helpDialog.open = false"
-          >
-            ×
-          </button>
-        </header>
-        <p>{{ helpDialog.body }}</p>
-        <div class="info-note">
-          التغيير لا يُعتبر محفوظًا إلا بعد نجاح طلب API وظهور رسالة نجاح.
+      <template #header>
+        <div class="flex flex-col">
+          <span class="text-[11px] font-semibold text-primary-600 dark:text-primary-400 uppercase">
+            مركز المساعدة
+          </span>
+          <h2 class="text-base font-bold m-0">{{ helpDialog.title }}</h2>
         </div>
-        <button class="primary-btn full" type="button" @click="helpDialog.open = false">
-          فهمت
-        </button>
-      </section>
-    </div>
-    <div v-if="toast" class="toast-message" role="status">{{ toast }}</div>
+      </template>
+
+      <p class="text-sm text-surface-700 dark:text-surface-300 leading-relaxed m-0 mb-3">
+        {{ helpDialog.body }}
+      </p>
+      <prime_message severity="secondary" :closable="false">
+        <span class="text-xs"
+          >التغيير لا يُعتبر محفوظًا إلا بعد نجاح طلب API وظهور رسالة نجاح.</span
+        >
+      </prime_message>
+
+      <template #footer>
+        <prime_button
+          label="فهمت"
+          icon="pi pi-check"
+          class="w-full"
+          @click="helpDialog.open = false"
+        />
+      </template>
+    </prime_dialog>
+
+    <!-- Floating Toast Notice -->
+    <transition
+      enter-active-class="transition duration-200 ease-out"
+      enter-from-class="translate-y-4 opacity-0"
+      leave-active-class="transition duration-150 ease-in"
+      leave-to-class="translate-y-4 opacity-0"
+    >
+      <div
+        v-if="toast"
+        class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[1200] px-4 py-2.5 rounded-xl bg-surface-900 dark:bg-surface-100 text-surface-0 dark:text-surface-900 text-xs font-medium shadow-xl flex items-center gap-2"
+        role="status"
+      >
+        <i class="pi pi-info-circle"></i>
+        <span>{{ toast }}</span>
+      </div>
+    </transition>
   </div>
 </template>
 
@@ -620,7 +1077,8 @@ const HelpButton = defineComponent({
       h(
         'button',
         {
-          class: 'help-button',
+          class:
+            'inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold text-surface-400 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-surface-200 dark:hover:bg-surface-700 transition-colors cursor-pointer border-0 bg-transparent shrink-0',
           type: 'button',
           title: 'شرح هذه الخاصية',
           'aria-label': 'شرح هذه الخاصية',
@@ -630,10 +1088,18 @@ const HelpButton = defineComponent({
             emit('click')
           },
         },
-        '?',
+        [h('i', { class: 'pi pi-question-circle text-xs' })],
       )
   },
 })
+
+const providerOptions = [
+  { label: 'Ollama (محلي)', value: 'ollama' },
+  { label: 'OpenAI', value: 'openai' },
+  { label: 'Google Gemini', value: 'gemini' },
+  { label: 'DeepSeek', value: 'deepseek' },
+  { label: 'OpenRouter', value: 'openrouter' },
+]
 
 const helpCopy = {
   newConversation: [
@@ -706,10 +1172,10 @@ const conversationContext = ref(null)
 const contextError = ref('')
 const settingsTab = ref('general')
 const settingsTabs = [
-  { id: 'general', label: 'عام', help: 'generalSettings' },
-  { id: 'credentials', label: 'المزودات', help: 'credentials' },
-  { id: 'prompts', label: 'قوالب Prompts', help: 'prompts' },
-  { id: 'status', label: 'الاتصال والحدود', help: 'backendStatus' },
+  { id: 'general', label: 'عام', icon: 'pi pi-sliders-h', help: 'generalSettings' },
+  { id: 'credentials', label: 'المزودات', icon: 'pi pi-key', help: 'credentials' },
+  { id: 'prompts', label: 'قوالب Prompts', icon: 'pi pi-file-edit', help: 'prompts' },
+  { id: 'status', label: 'الاتصال', icon: 'pi pi-server', help: 'backendStatus' },
 ]
 const conversations = ref([])
 const activeConversationId = ref(null)
@@ -757,6 +1223,16 @@ const promptForm = reactive({
   is_default: false,
 })
 const helpDialog = reactive({ open: false, title: '', body: '' })
+
+const modelSelectOptions = computed(() => [
+  { label: 'استخدم الافتراضي', value: '' },
+  ...availableModels.value,
+])
+
+const promptSelectOptions = computed(() => [
+  { label: 'بدون قالب افتراضي', value: null },
+  ...promptProfiles.value.map((p) => ({ label: p.name, value: p.id })),
+])
 
 const activeConversationTitle = computed(() => {
   const active = conversations.value.find((item) => item.id === activeConversationId.value)
@@ -1030,8 +1506,6 @@ async function startNewConversation() {
     activeConversationId.value = conversation.id
     notify('تم إنشاء محادثة جديدة.')
   } catch (error) {
-    // The chat endpoint can create a conversation when conversation_id is null,
-    // so allow the user to continue even if pre-creation failed.
     errorMessage.value = getErrorMessage(
       error,
       'تعذر إنشاء محادثة جديدة. سيتم المحاولة عند الإرسال.',
@@ -1237,3 +1711,20 @@ onMounted(async () => {
   await loadModels()
 })
 </script>
+
+<style scoped>
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 163, 184, 0.6);
+}
+</style>

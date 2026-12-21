@@ -68,7 +68,8 @@ class AIFallbackChainService:
         if user is not None and getattr(user, "is_authenticated", False):
             try:
                 from .agent_selector import AgentSelector
-                explicit_override = bool(metadata.get("explicit_provider_override"))
+                explicit_override = bool(
+                    metadata.get("explicit_provider_override"))
                 selection = AgentSelector.select(
                     user=user,
                     provider=preferred_provider if explicit_override else None,
@@ -77,11 +78,13 @@ class AIFallbackChainService:
                 )
                 # Respect the user's global fallback kill-switch even when no task
                 # override exists. Task-specific policy may narrow this further.
-                fallback_enabled = bool(fallback_enabled and selection.fallback_enabled)
+                fallback_enabled = bool(
+                    fallback_enabled and selection.fallback_enabled)
                 # A task policy supersedes the general user default; explicit request
                 # overrides remain subject to the task's allowed-provider list.
                 if selection.policy_source == "user_task_policy":
-                    previous_provider = str(preferred_provider or "").strip().lower()
+                    previous_provider = str(
+                        preferred_provider or "").strip().lower()
                     preferred_provider = selection.provider
                     if selection.model:
                         model = selection.model
@@ -93,7 +96,8 @@ class AIFallbackChainService:
             except ValueError:
                 raise
             except Exception:
-                logger.exception("Task routing policy resolution failed; preserving legacy provider selection")
+                logger.exception(
+                    "Task routing policy resolution failed; preserving legacy provider selection")
 
         ordered = []
         preferred = str(preferred_provider or "").strip().lower()
@@ -115,7 +119,8 @@ class AIFallbackChainService:
             if str((credential.metadata or {}).get("enabled", True)).lower() in {"false", "0", "no"}:
                 continue
             try:
-                priority = int((credential.metadata or {}).get("priority", 100))
+                priority = int(
+                    (credential.metadata or {}).get("priority", 100))
             except (TypeError, ValueError):
                 priority = 100
             priority_rows.append((priority, provider_name))
@@ -129,8 +134,10 @@ class AIFallbackChainService:
                     and str(name).strip().lower() not in ordered
                 )
             else:
-                ordered.extend(name for _, name in priority_rows if name not in ordered)
-                ordered.extend(name for name in cls.PROVIDER_ORDER if name not in ordered)
+                ordered.extend(
+                    name for _, name in priority_rows if name not in ordered)
+                ordered.extend(
+                    name for name in cls.PROVIDER_ORDER if name not in ordered)
 
         env_keys = {
             "openai": ("OPENAI_API_KEY",),
@@ -169,11 +176,13 @@ class AIFallbackChainService:
                     provider=preferred_provider or "",
                     model=model or "",
                     task_type=task_type,
-                    metadata={"requested_provider": preferred_provider or "", **(metadata or {})},
+                    metadata={
+                        "requested_provider": preferred_provider or "", **(metadata or {})},
                     idempotency_key=idempotency_key or "",
                 )
             except Exception:
-                logger.exception("AI execution observability could not be started")
+                logger.exception(
+                    "AI execution observability could not be started")
 
         def finish_failure(exc):
             if execution is None:
@@ -182,7 +191,8 @@ class AIFallbackChainService:
                 ExecutionService.finish(
                     execution,
                     status="failed",
-                    provider=getattr(exc, "provider", "") or execution.provider,
+                    provider=getattr(
+                        exc, "provider", "") or execution.provider,
                     retry_count=retry_count,
                     fallback_count=fallback_count,
                     genuine_result=False,
@@ -192,6 +202,11 @@ class AIFallbackChainService:
                 )
             except Exception:
                 logger.exception("AI execution failure could not be persisted")
+
+        logger.info(
+            "AI execution started (task_type=%s, requested_provider=%s, fallback_enabled=%s).",
+            task_type, preferred or "auto", bool(fallback_enabled),
+        )
 
         for provider_name in ordered:
             if attempts >= max_provider_attempts:
@@ -216,6 +231,10 @@ class AIFallbackChainService:
                 if attempts >= max_provider_attempts or time.monotonic() - started >= deadline:
                     break
                 attempts += 1
+                logger.info(
+                    "AI provider attempt started (provider=%s, attempt=%s, task_type=%s).",
+                    provider_name, attempts, task_type,
+                )
                 try:
                     provider_obj = get_ai_provider(provider_name, user=user)
                     selected_model = (
@@ -223,7 +242,8 @@ class AIFallbackChainService:
                         if provider_name == (preferred_provider or "").lower() and not drop_stored_model
                         else None
                     )
-                    remaining_seconds = max(1, int(deadline - (time.monotonic() - started)))
+                    remaining_seconds = max(
+                        1, int(deadline - (time.monotonic() - started)))
                     provider_timeout = min(
                         max(1, int(getattr(settings, "AI_PROVIDER_TIMEOUT_SECONDS", 30))),
                         remaining_seconds,
@@ -236,7 +256,8 @@ class AIFallbackChainService:
                         timeout_seconds=provider_timeout,
                     )
                     if not isinstance(result, dict) or not str(result.get("content") or "").strip():
-                        raise AIResponseError("The provider returned an empty response.")
+                        raise AIResponseError(
+                            "The provider returned an empty response.")
                     result = {
                         **result,
                         "requested_provider": preferred_provider or provider_name,
@@ -251,8 +272,10 @@ class AIFallbackChainService:
                             ExecutionService.finish(
                                 execution,
                                 status="succeeded",
-                                provider=result.get("provider") or provider_name,
-                                model=result.get("model") or selected_model or "",
+                                provider=result.get(
+                                    "provider") or provider_name,
+                                model=result.get(
+                                    "model") or selected_model or "",
                                 retry_count=retry_count,
                                 fallback_count=fallback_count,
                                 genuine_result=True,
@@ -262,7 +285,15 @@ class AIFallbackChainService:
                                 },
                             )
                         except Exception:
-                            logger.exception("AI execution success could not be persisted")
+                            logger.exception(
+                                "AI execution success could not be persisted")
+                    logger.info(
+                        "AI execution succeeded (provider=%s, model=%s, attempts=%s, duration_ms=%s).",
+                        result.get("provider") or provider_name,
+                        result.get("model") or selected_model or "default",
+                        attempts,
+                        int((time.monotonic() - started) * 1000),
+                    )
                     return result
                 except AIConfigurationError as exc:
                     last_error = exc
@@ -283,7 +314,8 @@ class AIFallbackChainService:
                 except (AIProviderError, AIResponseError) as exc:
                     last_error = exc
                     if (
-                        getattr(exc, "category", "") == "invalid_request_or_model"
+                        getattr(exc, "category",
+                                "") == "invalid_request_or_model"
                         and selected_model
                         and not model_is_explicit
                         and not drop_stored_model
@@ -331,6 +363,12 @@ class AIFallbackChainService:
                 fallback_count += 1
 
         if last_error:
+            logger.error(
+                "AI execution failed (provider=%s, category=%s, attempts=%s).",
+                getattr(last_error, "provider", "") or preferred or "unknown",
+                getattr(last_error, "category", "provider_error"),
+                attempts,
+            )
             finish_failure(last_error)
             raise last_error
 
@@ -339,7 +377,6 @@ class AIFallbackChainService:
         )
         finish_failure(error)
         raise error
-
 
     @classmethod
     def stream_completion(
@@ -369,13 +406,17 @@ class AIFallbackChainService:
                 from .agent_selector import AgentSelector
                 selection = AgentSelector.select(
                     user=user,
-                    provider=preferred_provider if metadata.get("explicit_provider_override") else None,
-                    model=model if metadata.get("explicit_provider_override") else None,
+                    provider=preferred_provider if metadata.get(
+                        "explicit_provider_override") else None,
+                    model=model if metadata.get(
+                        "explicit_provider_override") else None,
                     task_type=task_type,
                 )
-                fallback_enabled = bool(fallback_enabled and selection.fallback_enabled)
+                fallback_enabled = bool(
+                    fallback_enabled and selection.fallback_enabled)
                 if selection.policy_source == "user_task_policy":
-                    previous_provider = str(preferred_provider or "").strip().lower()
+                    previous_provider = str(
+                        preferred_provider or "").strip().lower()
                     preferred_provider = selection.provider
                     if selection.model:
                         model = selection.model
@@ -385,9 +426,17 @@ class AIFallbackChainService:
             except ValueError:
                 raise
             except Exception:
-                logger.exception("Streaming task policy resolution failed; preserving legacy selection")
+                logger.exception(
+                    "Streaming task policy resolution failed; preserving legacy selection")
 
-        preferred = str(preferred_provider or "").strip().lower()
+        # User/conversation settings can be blank during initial setup or after
+        # a provider migration. Fall back to the application default instead of
+        # producing an empty candidate list and a misleading "no eligible provider".
+        preferred = str(
+            preferred_provider
+            or getattr(settings, "AI_DEFAULT_PROVIDER", "")
+            or "ollama"
+        ).strip().lower()
         ordered = [preferred] if preferred else []
         credentials = {}
         if user is not None and getattr(user, "is_authenticated", False):
@@ -400,7 +449,8 @@ class AIFallbackChainService:
 
         if fallback_enabled:
             if fallback_providers is not None:
-                ordered.extend(name for name in fallback_providers if name not in ordered)
+                ordered.extend(
+                    name for name in fallback_providers if name not in ordered)
             priority_rows = []
             for provider_name, credential in credentials.items():
                 metadata = credential.metadata or {}
@@ -413,8 +463,10 @@ class AIFallbackChainService:
                 priority_rows.append((priority, provider_name))
             priority_rows.sort()
             if fallback_providers is None:
-                ordered.extend(name for _, name in priority_rows if name not in ordered)
-                ordered.extend(name for name in cls.PROVIDER_ORDER if name not in ordered)
+                ordered.extend(
+                    name for _, name in priority_rows if name not in ordered)
+                ordered.extend(
+                    name for name in cls.PROVIDER_ORDER if name not in ordered)
 
         env_keys = {
             "openai": ("OPENAI_API_KEY",),
@@ -424,7 +476,8 @@ class AIFallbackChainService:
         }
         attempts = 0
         last_error = None
-        max_attempts = max(1, min(5, int(getattr(settings, "AI_MAX_PROVIDER_ATTEMPTS", 5) or 5)))
+        max_attempts = max(
+            1, min(5, int(getattr(settings, "AI_MAX_PROVIDER_ATTEMPTS", 5) or 5)))
 
         for provider_name in ordered:
             if attempts >= max_attempts:
@@ -468,7 +521,8 @@ class AIFallbackChainService:
                             break
                     if emitted_content:
                         return
-                    raise AIResponseError(f"{provider_name} returned an empty streaming response.")
+                    raise AIResponseError(
+                        f"{provider_name} returned an empty streaming response.")
                 except AIConfigurationError as exc:
                     last_error = exc
                     if not fallback_enabled:
@@ -488,7 +542,8 @@ class AIFallbackChainService:
                     if emitted_content:
                         raise
                     if (
-                        getattr(exc, "category", "") == "invalid_request_or_model"
+                        getattr(exc, "category",
+                                "") == "invalid_request_or_model"
                         and selected_model
                         and not model_is_explicit
                         and not drop_stored_model
@@ -530,9 +585,11 @@ class AIContextBuilder:
             "projects": ProjectContextProvider(),
         })
         try:
-            context["knowledge"] = registry.get("knowledge", user=self.user, purpose="chat", limit=self.max_items, max_chars=1500)
+            context["knowledge"] = registry.get(
+                "knowledge", user=self.user, purpose="chat", limit=self.max_items, max_chars=1500)
         except Exception:
-            logger.exception("Knowledge context provider failed for user=%s", self.user.pk)
+            logger.exception(
+                "Knowledge context provider failed for user=%s", self.user.pk)
             context["knowledge"] = []
         try:
             from goals.models import Goal
@@ -565,9 +622,11 @@ class AIContextBuilder:
             context["learning_goals"] = []
             context["learning_paths"] = []
         try:
-            context["memory"] = registry.get("memory", user=self.user, purpose="memory_recall", limit=self.max_items, max_chars=1000)
+            context["memory"] = registry.get(
+                "memory", user=self.user, purpose="memory_recall", limit=self.max_items, max_chars=1000)
         except Exception:
-            logger.exception("Memory context provider failed for user=%s", self.user.pk)
+            logger.exception(
+                "Memory context provider failed for user=%s", self.user.pk)
             context["memory"] = []
         try:
             from jobs_opportunity.models import JobOpportunity
@@ -576,9 +635,11 @@ class AIContextBuilder:
         except Exception:
             context["job_opportunities"] = []
         try:
-            context["projects"] = registry.get("projects", user=self.user, purpose="project_planning", limit=min(self.max_items, 10), max_chars=500)
+            context["projects"] = registry.get(
+                "projects", user=self.user, purpose="project_planning", limit=min(self.max_items, 10), max_chars=500)
         except Exception:
-            logger.exception("Project context provider failed for user=%s", self.user.pk)
+            logger.exception(
+                "Project context provider failed for user=%s", self.user.pk)
             context["projects"] = []
         return context
 
@@ -665,7 +726,8 @@ class AIService:
         try:
             plan = AILearningActionService.generate_ai_plan(
                 message=message,
-                provider=provider or getattr(settings, "AI_DEFAULT_PROVIDER", "ollama"),
+                provider=provider or getattr(
+                    settings, "AI_DEFAULT_PROVIDER", "ollama"),
                 model=model or "",
                 user=self.user,
             )
@@ -676,7 +738,8 @@ class AIService:
                 "error": str(exc),
             }
         except Exception:
-            logger.exception("AI learning action failed for user=%s", self.user.pk)
+            logger.exception(
+                "AI learning action failed for user=%s", self.user.pk)
             return None, {
                 "type": "create_learning_plan",
                 "status": "failed",
@@ -714,7 +777,8 @@ class AIService:
             ).first()
             if existing is not None:
                 if existing.status == AIExecution.Status.SUCCEEDED:
-                    assistant_id = (existing.metadata or {}).get("assistant_message_id")
+                    assistant_id = (existing.metadata or {}).get(
+                        "assistant_message_id")
                     assistant = AIMessage.objects.select_related("conversation").filter(
                         pk=assistant_id,
                         conversation_id=existing.conversation_id,
@@ -753,7 +817,8 @@ class AIService:
         conversation = self.get_or_create_conversation(
             conversation_id=conversation_id, provider=provider, model=model)
         config = self.get_settings()
-        selected_provider, selected_model = self.resolve_selection(conversation, provider, model)
+        selected_provider, selected_model = self.resolve_selection(
+            conversation, provider, model)
         profile = config.default_prompt_profile
         if profile is not None and profile.user_id != self.user.pk:
             profile = None
@@ -771,8 +836,10 @@ class AIService:
                 user=self.user,
                 preferred_provider=selected_provider,
                 model=selected_model or None,
-                temperature=temperature if temperature is not None else (profile.temperature if profile else config.temperature),
-                max_tokens=max_tokens if max_tokens is not None else (profile.max_tokens if profile else None),
+                temperature=temperature if temperature is not None else (
+                    profile.temperature if profile else config.temperature),
+                max_tokens=max_tokens if max_tokens is not None else (
+                    profile.max_tokens if profile else None),
                 task_type=task_type,
                 conversation=conversation,
                 idempotency_key=idempotency_key or "",
@@ -801,7 +868,8 @@ class AIService:
                 content=result["content"],
                 provider=result["provider"],
                 model=result["model"],
-                metadata={"provider": result["provider"], "model": result["model"]},
+                metadata={
+                    "provider": result["provider"], "model": result["model"]},
             )
             # Keep the user's selected primary on the conversation. The provider that
             # actually answered (which may be a fallback) is recorded on the message
@@ -813,12 +881,14 @@ class AIService:
                 conversation.title = message[:255]
             conversation.last_message_at = timezone.now()
             conversation.message_count = conversation.messages.count()
-            conversation.save(update_fields=["provider", "model", "title", "last_message_at", "message_count", "updated_at"])
+            conversation.save(update_fields=[
+                              "provider", "model", "title", "last_message_at", "message_count", "updated_at"])
 
         execution_id = result.get("execution_id")
         if execution_id:
             from ..models import AIExecution
-            execution = AIExecution.objects.filter(pk=execution_id, user=self.user).first()
+            execution = AIExecution.objects.filter(
+                pk=execution_id, user=self.user).first()
             if execution is not None:
                 execution.metadata = {
                     **(execution.metadata or {}),

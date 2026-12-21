@@ -1,9 +1,10 @@
 from django.test import SimpleTestCase
 
+
 class AIArchitectureTests(SimpleTestCase):
     def test_capabilities_count(self):
         from ai.services.capabilities import get_capabilities
-        self.assertEqual(len(get_capabilities()), 50)
+        self.assertEqual(len(get_capabilities()), 53)
 
     def test_provider_registry(self):
         from ai.providers import get_ai_provider
@@ -13,4 +14,5 @@ class AIArchitectureTests(SimpleTestCase):
 
     def test_model_package_exports(self):
         from ai.models import AISettings, AIConversation, AIExecution, AIFeedback
-        self.assertTrue(all([AISettings, AIConversation, AIExecution, AIFeedback]))
+        self.assertTrue(
+            all([AISettings, AIConversation, AIExecution, AIFeedback]))
