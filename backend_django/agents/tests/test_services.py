@@ -87,3 +87,46 @@ class AgentServiceTests(TestCase):
         self.assertEqual(run.status, AgentRun.STATUS_CANCELLED)
         with self.assertRaises(execution_service.AgentRunError):
             execution_service.cancel_run(run)
+
+    def test_configured_tools_are_planned_executed_and_recorded(self):
+        configuration = agent_service.create_configuration(
+            agent=self.agent, tools=["text.word_count"], max_steps=3
+        )
+        agent_service.activate_configuration(configuration)
+        run = execution_service.create_run(user=self.user, agent=self.agent, goal="Count words")
+
+        class ToolPlanningExecutor:
+            def __init__(self):
+                self.calls = []
+
+            def execute(self, **kwargs):
+                self.calls.append(kwargs)
+                if len(self.calls) == 1:
+                    return {"content": '{"tool_calls":[{"name":"text.word_count","arguments":{"text":"one two three"}}]}',
+                            "provider": "ollama", "model": "local"}
+                return {"content": "The text contains three words.", "provider": "ollama", "model": "local"}
+
+        executor = ToolPlanningExecutor()
+        run = execution_service.execute_run(run, executor=executor)
+
+        self.assertEqual(run.status, AgentRun.STATUS_SUCCEEDED)
+        self.assertEqual(len(executor.calls), 2)
+        tool_step = AgentExecution.objects.get(run=run, action="tool:text.word_count")
+        self.assertEqual(tool_step.output_data, {"word_count": 3})
+        final_step = AgentExecution.objects.get(run=run, action="llm_completion")
+        self.assertEqual(final_step.step_index, 2)
+
+    def test_tool_plan_cannot_call_unconfigured_tools(self):
+        configuration = agent_service.create_configuration(
+            agent=self.agent, tools=["text.word_count"], max_steps=3
+        )
+        agent_service.activate_configuration(configuration)
+        run = execution_service.create_run(user=self.user, agent=self.agent, goal="Do something")
+        executor = FakeExecutor({
+            "content": '{"tool_calls":[{"name":"json.validate","arguments":{"text":"{}"}}]}',
+            "provider": "ollama", "model": "local",
+        })
+
+        run = execution_service.execute_run(run, executor=executor)
+        self.assertEqual(run.status, AgentRun.STATUS_FAILED)
+        self.assertIn("not enabled", run.error)

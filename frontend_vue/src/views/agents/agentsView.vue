@@ -116,7 +116,10 @@ async function openConfigs(agent) {
   configAgent.value = agent
   Object.assign(configForm, { temperature: 0.2, max_steps: 10, tools: '' })
   configDialog.value = true
-  await guarded(() => store.fetchConfigurations({ agent: agent.id }))
+  await guarded(async () => {
+    await store.fetchConfigurations({ agent: agent.id })
+    await store.fetchAvailableTools()
+  })
 }
 async function addConfig() {
   const tools = configForm.tools
@@ -373,6 +376,14 @@ onMounted(() => guarded(() => store.refresh()))
           </template>
         </Column>
       </DataTable>
+      <div v-if="store.availableTools.length" class="available-agent-tools">
+        <strong>Available safe tools</strong>
+        <div v-for="tool in store.availableTools" :key="tool.name" class="available-agent-tool">
+          <Tag :value="tool.name" severity="info" />
+          <span>{{ tool.description }}</span>
+          <small>Arguments: {{ Object.keys(tool.arguments).join(', ') }}</small>
+        </div>
+      </div>
       <div class="form inline">
         <label
           >Temperature (0–2)<InputNumber
@@ -385,7 +396,10 @@ onMounted(() => guarded(() => store.refresh()))
         <label
           >Max steps (1–100)<InputNumber v-model="configForm.max_steps" :min="1" :max="100"
         /></label>
-        <label>Tools (comma separated)<InputText v-model="configForm.tools" /></label>
+        <label
+          >Tools (comma separated)
+          <InputText v-model="configForm.tools" placeholder="text.word_count, json.validate" />
+        </label>
         <Button label="Add version" icon="pi pi-plus" @click="addConfig" />
       </div>
     </Dialog>
@@ -437,38 +451,3 @@ onMounted(() => guarded(() => store.refresh()))
     </Dialog>
   </div>
 </template>
-
-<style scoped>
-.agents-page {
-  padding: 1rem;
-}
-.tabs,
-.toolbar {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
-.form.inline {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: end;
-}
-.form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.875rem;
-}
-.form label.check {
-  flex-direction: row;
-  align-items: center;
-}
-</style>

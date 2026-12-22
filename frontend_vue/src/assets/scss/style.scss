@@ -2,6 +2,8 @@
 @use 'AI/SidebarView.scss';
 @use 'AI/AIOperationsView.scss';
 
+@use 'Agents/agentsView';
+
 @use 'AI/AIChat';
 @use 'Automation/Automation';
 @use 'Codex/Codex';

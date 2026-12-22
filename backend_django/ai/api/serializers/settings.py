@@ -31,7 +31,8 @@ class AISettingsSerializer(serializers.ModelSerializer):
 
     def validate_task_routing_policies(self, value):
         from ai.services.task_types import REGISTERED_TASK_TYPES
-        providers = {"ollama", "openai", "openrouter", "gemini", "deepseek"}
+        from ai.providers.registry import SUPPORTED_PROVIDERS
+        providers = frozenset(SUPPORTED_PROVIDERS)
         if not isinstance(value, dict):
             raise serializers.ValidationError("Task routing policies must be an object.")
         cleaned = {}

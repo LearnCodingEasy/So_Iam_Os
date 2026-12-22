@@ -46,6 +46,21 @@ class AgentApiTests(TestCase):
         response = self.client.post("/api/agents/configurations/", {"agent": foreign.pk}, format="json")
         self.assertEqual(response.status_code, 400)
 
+    def test_available_tools_endpoint_returns_allowlisted_tool_contracts(self):
+        response = self.client.get("/api/agents/configurations/available-tools/")
+        self.assertEqual(response.status_code, 200)
+        names = {item["name"] for item in response.json()["tools"]}
+        self.assertEqual(names, {"text.word_count", "text.character_count", "json.validate"})
+
+    def test_configuration_rejects_unknown_tool_names(self):
+        agent_id = self._agent().json()["id"]
+        response = self.client.post(
+            "/api/agents/configurations/",
+            {"agent": agent_id, "tools": ["system.shell"]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_configuration_versioning_and_activation(self):
         agent_id = self._agent().json()["id"]
         first = self.client.post("/api/agents/configurations/", {"agent": agent_id}, format="json").json()

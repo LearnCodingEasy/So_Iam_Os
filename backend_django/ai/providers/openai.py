@@ -55,7 +55,7 @@ class OpenAIProvider(BaseAIProvider):
                 f"{self.name} returned an invalid response.") from exc
         if not content:
             raise AIResponseError("OpenAI returned an empty response.")
-        return {"content": content, "provider": self.name, "model": selected_model, "raw": data}
+        return {"content": content, "provider": self.name, "model": selected_model, **self.normalize_usage(data, self.name), "raw": data}
 
     def generate_stream(self, messages, model=None, temperature=None, max_tokens=None, timeout_seconds=None):
         selected_model=model or self.default_model

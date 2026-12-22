@@ -1,17 +1,29 @@
-from .base import BaseAIProvider
+"""Public provider API backed by the authoritative provider registry."""
+from .registry import (
+    BaseAIProvider,
+    PROVIDERS,
+    get_provider_definition,
+)
+
+
+# Preserve the historical import surface for callers across the repository.
 from .ollama import OllamaProvider
 from .openai import OpenAIProvider
 from .gemini import GeminiProvider
 from .deepseek import DeepSeekProvider
 from .openrouter import OpenRouterProvider
 
-PROVIDERS = {"ollama": OllamaProvider, "openai": OpenAIProvider, "gemini": GeminiProvider, "deepseek": DeepSeekProvider, "openrouter": OpenRouterProvider}
 
 def get_ai_provider(provider_name, user=None):
     from ..exceptions import AIConfigurationError
-    cls=PROVIDERS.get(provider_name)
-    if not cls: raise AIConfigurationError(f"Unsupported AI provider: {provider_name}")
-    return cls(user=user)
+
+    definition = get_provider_definition(provider_name)
+    if definition is None:
+        raise AIConfigurationError(
+            f"Unsupported AI provider: {str(provider_name or '').strip().lower()}"
+        )
+    return definition.adapter(user=user)
+
 
 class AIProviderFallbackChain:
     """Backward-compatible adapter for legacy cross-module callers."""
@@ -30,4 +42,9 @@ class AIProviderFallbackChain:
             **{k: v for k, v in kwargs.items() if k in {"task_type", "conversation", "idempotency_key"}},
         )
 
-__all__ = ["BaseAIProvider", "OllamaProvider", "OpenAIProvider", "GeminiProvider", "DeepSeekProvider", "OpenRouterProvider", "get_ai_provider", "AIProviderFallbackChain"]
+
+__all__ = [
+    "BaseAIProvider", "OllamaProvider", "OpenAIProvider", "GeminiProvider",
+    "DeepSeekProvider", "OpenRouterProvider", "PROVIDERS", "get_ai_provider",
+    "AIProviderFallbackChain",
+]

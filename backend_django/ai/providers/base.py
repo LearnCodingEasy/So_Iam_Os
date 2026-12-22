@@ -178,6 +178,42 @@ class BaseAIProvider:
         # Provider-specific pricing can override this; never invent a cost.
         return None
 
+    @staticmethod
+    def normalize_usage(data, provider):
+        """Extract provider-reported token counts without estimating missing data."""
+        if not isinstance(data, dict):
+            return {"input_tokens": None, "output_tokens": None, "usage_source": "unavailable"}
+
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        if provider == "gemini":
+            usage = data.get("usageMetadata") if isinstance(data.get("usageMetadata"), dict) else {}
+            input_tokens = usage.get("promptTokenCount")
+            output_tokens = usage.get("candidatesTokenCount")
+        elif provider == "ollama":
+            input_tokens = data.get("prompt_eval_count")
+            output_tokens = data.get("eval_count")
+        else:
+            input_tokens = usage.get("prompt_tokens", usage.get("input_tokens"))
+            output_tokens = usage.get("completion_tokens", usage.get("output_tokens"))
+
+        def valid_count(value):
+            if isinstance(value, bool):
+                return None
+            try:
+                count = int(value)
+            except (TypeError, ValueError, OverflowError):
+                return None
+            return count if count >= 0 else None
+
+        input_tokens = valid_count(input_tokens)
+        output_tokens = valid_count(output_tokens)
+        source = "provider" if input_tokens is not None or output_tokens is not None else "unavailable"
+        return {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "usage_source": source,
+        }
+
     def _user_api_key(self):
         if not self.credential or not self.credential.has_api_key:
             return ""

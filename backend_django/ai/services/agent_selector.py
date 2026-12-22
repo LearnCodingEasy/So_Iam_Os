@@ -4,8 +4,9 @@ from typing import Any
 from django.conf import settings
 from ..models import AISettings
 from .task_types import normalize_task_type
+from ..providers.registry import SUPPORTED_PROVIDERS
 
-ALLOWED_PROVIDERS = frozenset({"ollama", "openai", "openrouter", "gemini", "deepseek"})
+ALLOWED_PROVIDERS = frozenset(SUPPORTED_PROVIDERS)
 
 
 @dataclass(frozen=True)

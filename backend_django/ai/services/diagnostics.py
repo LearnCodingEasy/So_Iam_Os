@@ -3,21 +3,17 @@ from django.db import connection
 from django.conf import settings
 from .provider_service import ProviderService
 from ..models import AIProviderCredential
+from ..providers.registry import SUPPORTED_PROVIDERS, ENVIRONMENT_CREDENTIAL_KEYS
 
 
 class AIDiagnostics:
-    PROVIDERS = ("ollama", "openai", "gemini", "deepseek", "openrouter")
+    PROVIDERS = SUPPORTED_PROVIDERS
 
     def __init__(self, user):
         self.user = user
 
     def _configured(self, name):
-        env_keys = {
-            "openai": ("OPENAI_API_KEY",),
-            "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
-            "deepseek": ("DEEPSEEK_API_KEY",),
-            "openrouter": ("OPENROUTER_API_KEY",),
-        }
+        env_keys = ENVIRONMENT_CREDENTIAL_KEYS
         if name == "ollama":
             return bool(getattr(settings, "OLLAMA_BASE_URL", "") or
                         getattr(settings, "AI_DEFAULT_PROVIDER", "") == "ollama")

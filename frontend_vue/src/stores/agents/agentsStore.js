@@ -5,6 +5,7 @@ import * as agentsApi from '@/services/Agents/Agents'
 export const useAgentsStore = defineStore('agents', () => {
   const agents = ref([])
   const configurations = ref([])
+  const availableTools = ref([])
   const runs = ref([])
   const executions = ref([])
   const loading = ref(false)
@@ -27,6 +28,8 @@ export const useAgentsStore = defineStore('agents', () => {
     track(async () => (agents.value = await agentsApi.listAgents(params)))
   const fetchConfigurations = (params) =>
     track(async () => (configurations.value = await agentsApi.listConfigurations(params)))
+  const fetchAvailableTools = () =>
+    track(async () => (availableTools.value = await agentsApi.listAvailableTools()))
   const fetchRuns = (params) => track(async () => (runs.value = await agentsApi.listRuns(params)))
   const fetchExecutions = (runId) =>
     track(async () => (executions.value = await agentsApi.listExecutions({ run: runId })))
@@ -81,12 +84,14 @@ export const useAgentsStore = defineStore('agents', () => {
   return {
     agents,
     configurations,
+    availableTools,
     runs,
     executions,
     loading,
     error,
     fetchAgents,
     fetchConfigurations,
+    fetchAvailableTools,
     fetchRuns,
     fetchExecutions,
     refresh,

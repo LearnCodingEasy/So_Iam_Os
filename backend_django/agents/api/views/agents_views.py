@@ -26,6 +26,11 @@ class AgentConfigurationViewSet(OwnedModelViewSet):
     filter_fields = ('agent', 'is_active')
     ordering_fields = ('version', 'created_at')
 
+    @action(detail=False, methods=["get"], url_path="available-tools")
+    def available_tools(self, request):
+        from agents.services.tool_registry import list_tools
+        return Response({"tools": list_tools()})
+
     def perform_create(self, serializer):
         data = {k: v for k, v in serializer.validated_data.items() if k != "agent"}
         serializer.instance = agent_service.create_configuration(

@@ -65,7 +65,7 @@ class GeminiProvider(BaseAIProvider):
             raise AIResponseError("Gemini returned an invalid response.") from exc
         if not content:
             raise AIResponseError("Gemini returned an empty response.")
-        return {"content": content, "provider": self.name, "model": selected_model, "raw": data}
+        return {"content": content, "provider": self.name, "model": selected_model, **self.normalize_usage(data, self.name), "raw": data}
 
     def list_models(self):
         url = f"{self.base_url.rstrip('/')}/models"

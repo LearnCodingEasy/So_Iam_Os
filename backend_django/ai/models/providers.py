@@ -43,6 +43,11 @@ class AIProviderCredential(models.Model):
 
 
 class AIProviderConfig(models.Model):
+    """Legacy provider configuration record retained for data compatibility.
+
+    Runtime credentials and provider settings are owned by AIProviderCredential
+    and AISettings. Do not add new runtime consumers of this legacy model.
+    """
     PROVIDER_TYPES = [
         ('ollama', 'Ollama (Local)'),
         ('openai', 'OpenAI'),

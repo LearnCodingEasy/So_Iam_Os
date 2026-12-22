@@ -7,6 +7,7 @@ from django.utils import timezone
 from ..exceptions import AIError
 from ..models import AIConversation, AIMessage, AISettings, AIPromptProfile
 from ..providers import get_ai_provider
+from ..providers.registry import DEFAULT_PROVIDER_ORDER, ENVIRONMENT_CREDENTIAL_KEYS, SUPPORTED_PROVIDERS
 from ..learning_actions import looks_like_learning_request, AILearningActionService
 from ..prompts import build_system_prompt
 
@@ -21,7 +22,7 @@ logger = logging.getLogger(__name__)
 class AIFallbackChainService:
     """Bounded, error-aware AI gateway used by all application services."""
 
-    PROVIDER_ORDER = ("openai", "gemini", "deepseek", "openrouter", "ollama")
+    PROVIDER_ORDER = DEFAULT_PROVIDER_ORDER
 
     @classmethod
     def generate_completion(
@@ -130,7 +131,7 @@ class AIFallbackChainService:
                 ordered.extend(
                     str(name).strip().lower()
                     for name in fallback_providers
-                    if str(name).strip().lower() in {"ollama", "openai", "openrouter", "gemini", "deepseek"}
+                    if str(name).strip().lower() in SUPPORTED_PROVIDERS
                     and str(name).strip().lower() not in ordered
                 )
             else:
@@ -139,12 +140,7 @@ class AIFallbackChainService:
                 ordered.extend(
                     name for name in cls.PROVIDER_ORDER if name not in ordered)
 
-        env_keys = {
-            "openai": ("OPENAI_API_KEY",),
-            "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
-            "deepseek": ("DEEPSEEK_API_KEY",),
-            "openrouter": ("OPENROUTER_API_KEY",),
-        }
+        env_keys = ENVIRONMENT_CREDENTIAL_KEYS
         max_provider_attempts = max(
             1,
             min(5, int(getattr(settings, "AI_MAX_PROVIDER_ATTEMPTS", 3) or 3)),
@@ -279,9 +275,17 @@ class AIFallbackChainService:
                                 retry_count=retry_count,
                                 fallback_count=fallback_count,
                                 genuine_result=True,
+                                input_tokens=result.get("input_tokens"),
+                                output_tokens=result.get("output_tokens"),
+                                cost=(provider_obj.calculate_cost(
+                                    input_tokens=result.get("input_tokens") or 0,
+                                    output_tokens=result.get("output_tokens") or 0,
+                                    model=result.get("model") or selected_model,
+                                ) if callable(getattr(provider_obj, "calculate_cost", None)) else None),
                                 metadata={
                                     "attempts": attempts,
                                     "actual_provider": result.get("provider") or provider_name,
+                                    "usage_source": result.get("usage_source", "unavailable"),
                                 },
                             )
                         except Exception:
@@ -450,7 +454,11 @@ class AIFallbackChainService:
         if fallback_enabled:
             if fallback_providers is not None:
                 ordered.extend(
-                    name for name in fallback_providers if name not in ordered)
+                    str(name).strip().lower()
+                    for name in fallback_providers
+                    if str(name).strip().lower() in SUPPORTED_PROVIDERS
+                    and str(name).strip().lower() not in ordered
+                )
             priority_rows = []
             for provider_name, credential in credentials.items():
                 metadata = credential.metadata or {}
@@ -468,12 +476,7 @@ class AIFallbackChainService:
                 ordered.extend(
                     name for name in cls.PROVIDER_ORDER if name not in ordered)
 
-        env_keys = {
-            "openai": ("OPENAI_API_KEY",),
-            "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
-            "deepseek": ("DEEPSEEK_API_KEY",),
-            "openrouter": ("OPENROUTER_API_KEY",),
-        }
+        env_keys = ENVIRONMENT_CREDENTIAL_KEYS
         attempts = 0
         last_error = None
         max_attempts = max(

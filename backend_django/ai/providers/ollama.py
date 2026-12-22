@@ -43,7 +43,7 @@ class OllamaProvider(BaseAIProvider):
         content = data.get("message", {}).get("content", "").strip()
         if not content:
             raise AIResponseError("Ollama returned an empty response.")
-        return {"content": content, "provider": self.name, "model": selected_model, "raw": data}
+        return {"content": content, "provider": self.name, "model": selected_model, **self.normalize_usage(data, self.name), "raw": data}
 
     def generate_stream(self, messages, model=None, temperature=None, max_tokens=None, timeout_seconds=None):
         import json

@@ -24,6 +24,8 @@ export const updateConfiguration = (id, payload) =>
 export const deleteConfiguration = (id) => api.delete(`${BASE}/configurations/${id}/`)
 export const activateConfiguration = (id) =>
   api.post(`${BASE}/configurations/${id}/activate/`).then(data)
+export const listAvailableTools = () =>
+  api.get(`${BASE}/configurations/available-tools/`).then((r) => data(r)?.tools || [])
 
 // Runs
 export const listRuns = (params = {}) => api.get(`${BASE}/runs/`, { params }).then(list)
