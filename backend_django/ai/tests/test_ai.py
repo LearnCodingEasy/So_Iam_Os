@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from rest_framework.test import APIClient
 
@@ -163,7 +163,8 @@ class AIFeedbackAPITests(TestCase):
         )
 
     def test_feedback_is_saved_and_updated_for_owned_assistant_message(self):
-        payload = {"message_id": self.message.pk, "sentiment": "like", "comment": "Useful"}
+        payload = {"message_id": self.message.pk,
+                   "sentiment": "like", "comment": "Useful"}
         first = self.client.post("/api/ai/feedback/", payload, format="json")
         second = self.client.post(
             "/api/ai/feedback/",
@@ -174,10 +175,12 @@ class AIFeedbackAPITests(TestCase):
         self.assertEqual(second.status_code, 200)
         self.assertEqual(second.data["sentiment"], "dislike")
         from ai.models import AIFeedback
-        self.assertEqual(AIFeedback.objects.filter(user=self.user, message=self.message).count(), 1)
+        self.assertEqual(AIFeedback.objects.filter(
+            user=self.user, message=self.message).count(), 1)
 
     def test_feedback_cannot_reference_another_users_message(self):
-        foreign_conversation = AIConversation.objects.create(user=self.other_user)
+        foreign_conversation = AIConversation.objects.create(
+            user=self.other_user)
         foreign_message = AIMessage.objects.create(
             conversation=foreign_conversation, role="assistant", content="Private"
         )
@@ -210,9 +213,11 @@ class AIPlatformIntegrationTests(TestCase):
             "name": "Test workflow",
             "graph": {"nodes": [{"id": "start"}], "edges": []},
         }
-        created = self.client.post("/api/ai/workflows/", payload, format="json")
+        created = self.client.post(
+            "/api/ai/workflows/", payload, format="json")
         self.assertEqual(created.status_code, 201)
-        self.assertTrue(AIWorkflowDefinition.objects.filter(user=self.user, name="Test workflow").exists())
+        self.assertTrue(AIWorkflowDefinition.objects.filter(
+            user=self.user, name="Test workflow").exists())
         listed = self.client.get("/api/ai/workflows/")
         self.assertEqual(listed.status_code, 200)
         self.assertEqual(len(listed.data), 1)
@@ -223,13 +228,15 @@ class AIPlatformIntegrationTests(TestCase):
     def test_invalid_workflow_graph_is_rejected(self):
         response = self.client.post(
             "/api/ai/workflows/",
-            {"name": "Invalid", "graph": {"nodes": [{"id": "a"}], "edges": [{"source": "a", "target": "missing"}]}},
+            {"name": "Invalid", "graph": {"nodes": [{"id": "a"}], "edges": [
+                {"source": "a", "target": "missing"}]}},
             format="json",
         )
         self.assertEqual(response.status_code, 400)
 
     def test_budget_detail_cannot_modify_another_users_policy(self):
-        other = User.objects.create_user(email="other_ai@example.com", password="test-password-123")
+        other = User.objects.create_user(
+            email="other_ai@example.com", password="test-password-123")
         policy = AIBudgetPolicy.objects.create(user=other, scope="user")
         response = self.client.patch(
             f"/api/ai/budgets/{policy.pk}/",
@@ -237,6 +244,7 @@ class AIPlatformIntegrationTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 404)
+
 
 class AIProviderConnectivityTests(TestCase):
     def setUp(self):
@@ -291,3 +299,39 @@ class AIProviderConnectivityTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+    @override_settings(AI_PROVIDER_TEST_TIMEOUT_SECONDS=90)
+    @patch("ai.api.views.ai_views.get_ai_provider")
+    def test_ollama_test_uses_longer_timeout_after_model_preflight(self, mock_get_provider):
+        provider = mock_get_provider.return_value
+        provider.default_model = "gemma3:4b"
+        provider.list_models.return_value = [
+            {"id": "gemma3:4b", "name": "gemma3:4b"}]
+        provider.generate.return_value = {
+            "content": "OK", "provider": "ollama", "model": "gemma3:4b"
+        }
+
+        response = self.client.post(
+            "/api/ai/providers/ollama/test/", {}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        provider.list_models.assert_called_once_with()
+        self.assertEqual(
+            provider.generate.call_args.kwargs["timeout_seconds"], 90
+        )
+
+    @patch("ai.api.views.ai_views.get_ai_provider")
+    def test_ollama_test_reports_missing_model_without_generation(self, mock_get_provider):
+        provider = mock_get_provider.return_value
+        provider.default_model = "gemma3:4b"
+        provider.list_models.return_value = [
+            {"id": "llama3:8b", "name": "llama3:8b"}]
+
+        response = self.client.post(
+            "/api/ai/providers/ollama/test/", {}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.data["error_code"], "model_not_found")
+        provider.generate.assert_not_called()

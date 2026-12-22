@@ -727,7 +727,7 @@
             <prime_input_number
               v-model="settings.timeout_seconds"
               :min="5"
-              :max="600"
+              :max="300"
               showButtons
             />
           </div>
@@ -1675,7 +1675,16 @@ async function sendMessage() {
     }
     draft.value = content
     retryDraft.value = content
-    retryIdempotencyKey.value = error?.code === 'previous_attempt_failed' ? '' : idempotencyKey
+    // A received API response means the backend has already finalized this
+    // attempt (including provider timeouts). Retrying it with the same key
+    // would correctly produce 409 previous_attempt_failed. Keep the key only
+    // while the server may still be processing, or when the network outcome is
+    // unknown and an idempotent replay is safer.
+    const responseStatus = Number(error?.response?.status ?? error?.status ?? 0)
+    const terminalServerFailure =
+      error?.retryWithNewKey === true ||
+      (responseStatus > 0 && error?.code !== 'request_in_progress')
+    retryIdempotencyKey.value = terminalServerFailure ? '' : idempotencyKey
   } finally {
     sending.value = false
     streamController.value = null

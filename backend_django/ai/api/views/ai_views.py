@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.conf import settings
 from django.db import transaction
-from ai.exceptions import AIError
+from ai.exceptions import AIError, AIProviderError
 from ai.models import AIConversation, AIProviderCredential, AISettings, AIPromptProfile, AIExecution, AIBudgetPolicy, AIWorkflowDefinition, AIWorkflowRun
 from learning.models import LearningTopic, LearningProgress
 from ai.permissions import AIAuthenticatedPermission
@@ -16,6 +16,21 @@ from ai.services import AIService
 
 
 logger = logging.getLogger(__name__)
+
+
+def provider_failure_http_status(exc):
+    """Translate upstream failures without confusing them with user auth."""
+    category = getattr(exc, "category", "")
+    if category == "configuration_error":
+        return status.HTTP_503_SERVICE_UNAVAILABLE
+    if category == "timeout":
+        return status.HTTP_504_GATEWAY_TIMEOUT
+    if category in {"rate_limit", "quota_exhausted"}:
+        return status.HTTP_429_TOO_MANY_REQUESTS
+    if category in {"invalid_request_or_model", "model_not_found"}:
+        return status.HTTP_422_UNPROCESSABLE_ENTITY
+    # Upstream 401/403 is not the user's SO_IAM_OS session authentication.
+    return status.HTTP_502_BAD_GATEWAY
 
 
 class AIChatView(APIView):
@@ -49,7 +64,7 @@ class AIChatView(APIView):
             response_status = (
                 status.HTTP_409_CONFLICT
                 if error_code in {"request_in_progress", "previous_attempt_failed", "idempotency_result_unavailable"}
-                else status.HTTP_502_BAD_GATEWAY
+                else provider_failure_http_status(exc)
             )
             return Response({
                 "success": False,
@@ -57,6 +72,9 @@ class AIChatView(APIView):
                 "error_code": error_code,
                 "retryable": bool(getattr(exc, "retryable", False)),
                 "provider_status": getattr(exc, "status_code", None),
+                "provider_error_code": getattr(exc, "provider_code", "") or None,
+                "retry_after": getattr(exc, "retry_after", None),
+                "retry_with_new_key": error_code not in {"request_in_progress", "idempotency_result_unavailable"},
             }, status=response_status)
         except Exception:
             logger.exception(
@@ -177,9 +195,7 @@ class AIProviderModelsView(APIView):
 
     @staticmethod
     def _failure_status(exc):
-        if getattr(exc, "category", "") == "configuration_error":
-            return status.HTTP_503_SERVICE_UNAVAILABLE
-        return status.HTTP_502_BAD_GATEWAY
+        return provider_failure_http_status(exc)
 
     def get(self, request, provider):
         from ai.services.provider_service import ProviderService
@@ -203,6 +219,8 @@ class AIProviderModelsView(APIView):
                 "error_code": getattr(exc, "category", "ai_error"),
                 "retryable": bool(getattr(exc, "retryable", False)),
                 "provider_status": getattr(exc, "status_code", None),
+                "provider_error_code": getattr(exc, "provider_code", "") or None,
+                "retry_after": getattr(exc, "retry_after", None),
                 "provider": provider,
                 "models": [],
             }, status=self._failure_status(exc))
@@ -237,20 +255,41 @@ class AIProviderTestView(APIView):
         serializer.is_valid(raise_exception=True)
         selected_model = serializer.validated_data.get("model") or None
         try:
-            provider_obj = get_ai_provider(provider, user=request.user)
+            provider_name = str(provider or "").strip().lower()
+            provider_obj = get_ai_provider(provider_name, user=request.user)
+            effective_model = selected_model or getattr(
+                provider_obj, "default_model", "") or None
+
+            # Ollama's first generation can include a cold model load. Check the
+            # daemon and installed model separately so a missing model is not
+            # misreported as an opaque 20-second generation timeout.
+            if provider_name == "ollama":
+                installed_models = provider_obj.list_models()
+                installed_ids = {
+                    str(item.get("id") or item.get("name") or "").strip()
+                    for item in installed_models
+                    if isinstance(item, dict)
+                }
+                if effective_model and effective_model not in installed_ids:
+                    raise AIProviderError(
+                        f"Ollama is reachable, but model '{effective_model}' is not installed. Run: ollama pull {effective_model}",
+                        category="model_not_found", retryable=False,
+                    )
+
+            test_timeout = max(
+                10,
+                min(180, int(getattr(
+                    settings, "AI_PROVIDER_TEST_TIMEOUT_SECONDS", 90
+                ))),
+            )
             result = provider_obj.generate(
                 messages=[{
                     "role": "user",
                     "content": "Reply with exactly: OK",
                 }],
-                model=selected_model,
+                model=effective_model,
                 max_tokens=8,
-                timeout_seconds=max(
-                    3,
-                    min(60, int(getattr(
-                        settings, "AI_PROVIDER_TEST_TIMEOUT_SECONDS", 20
-                    ))),
-                ),
+                timeout_seconds=test_timeout,
             )
             generated_text = str((result or {}).get("content") or "").strip()
             if not generated_text:
@@ -264,7 +303,7 @@ class AIProviderTestView(APIView):
                 "provider": provider,
                 "connected": True,
                 "generation_verified": True,
-                "model": (result or {}).get("model") or selected_model or "",
+                "model": (result or {}).get("model") or effective_model or "",
                 "response_preview": generated_text[:120],
             })
         except AIError as exc:
@@ -289,10 +328,11 @@ class AIProviderTestView(APIView):
                 "error_code": getattr(exc, "category", "ai_error"),
                 "retryable": bool(getattr(exc, "retryable", False)),
                 "provider_status": getattr(exc, "status_code", None),
+                "provider_error_code": getattr(exc, "provider_code", "") or None,
+                "retry_after": getattr(exc, "retry_after", None),
                 "model": selected_model or "",
-            }, status=(status.HTTP_503_SERVICE_UNAVAILABLE
-                       if getattr(exc, "category", "") == "configuration_error"
-                       else status.HTTP_502_BAD_GATEWAY))
+                "retry_with_new_key": True,
+            }, status=provider_failure_http_status(exc))
         except Exception:
             logger.exception(
                 "AI provider generation test failed provider=%s user_id=%s",
@@ -1096,10 +1136,17 @@ class AIChatStreamView(APIView):
                     conversation.delete()
                 safe_error = str(exc) if isinstance(
                     exc, AIError) else "AI streaming failed unexpectedly."
+                error_code = getattr(exc, "category", "stream_error")
                 error_payload = {
                     "error": safe_error,
-                    "error_code": getattr(exc, "category", "stream_error"),
+                    "error_code": error_code,
                     "retryable": bool(getattr(exc, "retryable", False)),
+                    "provider_status": getattr(exc, "status_code", None),
+                    "provider_error_code": getattr(exc, "provider_code", "") or None,
+                    "retry_after": getattr(exc, "retry_after", None),
+                    "retry_with_new_key": error_code not in {
+                        "request_in_progress", "idempotency_result_unavailable"
+                    },
                 }
                 yield f"event: error\ndata: {json.dumps(error_payload, ensure_ascii=False)}\n\n"
 

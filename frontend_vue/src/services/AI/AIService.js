@@ -129,6 +129,10 @@ export default {
         const error = new Error(event.data.error || 'AI streaming failed.')
         error.code = event.data.error_code || 'stream_error'
         error.retryable = Boolean(event.data.retryable)
+        error.retryWithNewKey = Boolean(event.data.retry_with_new_key)
+        error.providerStatus = event.data.provider_status ?? null
+        error.providerErrorCode = event.data.provider_error_code ?? null
+        error.retryAfter = event.data.retry_after ?? null
         throw error
       }
     })

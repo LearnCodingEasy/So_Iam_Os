@@ -444,7 +444,7 @@
                   id="ai-timeout"
                   v-model.number="engineSettings.timeout_seconds"
                   type="number"
-                  min="3"
+                  min="5"
                   max="300"
                   class="w-full"
                 />
@@ -1087,9 +1087,20 @@ async function testProvider() {
     await refreshProviderData()
   } catch (error) {
     providerTestResults.value = { ...providerTestResults.value, [selectedProvider.value]: false }
+    const failure = error?.response?.data || {}
+    const diagnostic =
+      failure.error_code === 'authentication'
+        ? 'المزود رفض مفتاح API. راجع المفتاح والصلاحيات، ثم احفظ مفتاحًا صحيحًا وأعد الاختبار.'
+        : failure.error_code === 'quota_exhausted'
+          ? 'تم استنفاد حصة المزود أو حد الفوترة. راجع خطة الحساب والفوترة.'
+          : failure.error_code === 'rate_limit'
+            ? 'المزود فرض حدًا مؤقتًا للطلبات. انتظر قليلًا ثم أعد المحاولة.'
+            : failure.error_code === 'timeout'
+              ? 'انتهت مهلة الاتصال بالمزود. تحقق من تشغيل الخدمة أو جرّب مهلة أطول.'
+              : failure.error
     providerMessage.value = {
       severity: 'error',
-      text: error?.response?.data?.error || 'فشل اختبار الاتصال.',
+      text: diagnostic || error?.message || 'فشل اختبار الاتصال.',
     }
   } finally {
     testingProvider.value = false

@@ -41,6 +41,7 @@ class AIFallbackChainService:
         fallback_providers=None,
         fallback_enabled=True,
         model_is_explicit=True,
+        timeout_seconds=None,
     ):
         import random
         import time
@@ -151,7 +152,7 @@ class AIFallbackChainService:
         )
         deadline = max(
             5,
-            int(getattr(settings, "AI_TOTAL_DEADLINE_SECONDS", 45) or 45),
+            int(getattr(settings, "AI_TOTAL_DEADLINE_SECONDS", 120) or 120),
         )
         backoff_base = max(
             0.05,
@@ -240,8 +241,11 @@ class AIFallbackChainService:
                     )
                     remaining_seconds = max(
                         1, int(deadline - (time.monotonic() - started)))
+                    configured_timeout = timeout_seconds or getattr(
+                        settings, "AI_PROVIDER_TIMEOUT_SECONDS", 35
+                    )
                     provider_timeout = min(
-                        max(1, int(getattr(settings, "AI_PROVIDER_TIMEOUT_SECONDS", 30))),
+                        max(1, min(300, int(configured_timeout))),
                         remaining_seconds,
                     )
                     result = provider_obj.generate(
@@ -851,6 +855,9 @@ class AIService:
                           "explicit_provider_override": bool(explicit_provider_override)},
                 fallback_enabled=config.fallback_enabled,
                 model_is_explicit=bool(model),
+                # Honor the timeout configured in this user's AI settings for
+                # non-streaming chat as well as streaming chat.
+                timeout_seconds=config.timeout_seconds,
             )
         except Exception:
             # Failed requests must not leave a persisted user turn or empty
