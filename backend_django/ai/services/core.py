@@ -111,7 +111,7 @@ class AIFallbackChainService:
             credentials = {
                 row.provider: row
                 for row in AIProviderCredential.objects.filter(
-                    user=user, encrypted_api_key__gt=""
+                    user=user, provider__in=SUPPORTED_PROVIDERS
                 )
             }
 
@@ -213,10 +213,11 @@ class AIFallbackChainService:
                 bool(str(getattr(settings, setting, "") or "").strip())
                 for setting in env_keys.get(provider_name, ())
             )
-            has_user_credential = provider_name in credentials
+            credential = credentials.get(provider_name)
+            has_user_credential = bool(credential and credential.has_api_key)
             if provider_name != "ollama" and not (has_user_credential or configured_env_key):
                 continue
-            if has_user_credential and str((credentials[provider_name].metadata or {}).get("enabled", True)).lower() in {"false", "0", "no"}:
+            if credential and str((credential.metadata or {}).get("enabled", True)).lower() in {"false", "0", "no"}:
                 continue
 
             provider_retries = 0
@@ -451,7 +452,7 @@ class AIFallbackChainService:
             credentials = {
                 row.provider: row
                 for row in AIProviderCredential.objects.filter(
-                    user=user, encrypted_api_key__gt=""
+                    user=user, provider__in=SUPPORTED_PROVIDERS
                 )
             }
 
@@ -693,7 +694,17 @@ class AIService:
         config = self.get_settings()
         provider = provider or config.preferred_provider or getattr(
             settings, "AI_DEFAULT_PROVIDER", "ollama")
-        model = model or config.preferred_model
+        model = str(model or "").strip()
+        if not model and provider == config.preferred_provider:
+            model = str(config.preferred_model or "").strip()
+        if not model:
+            # A provider's credential metadata is scoped to that provider. Never
+            # copy the global model to a different provider during conversation creation.
+            from ..models import AIProviderCredential
+            credential = AIProviderCredential.objects.filter(
+                user=self.user, provider=provider
+            ).only("metadata").first()
+            model = str(((credential.metadata or {}).get("model")) if credential else "").strip()
         return AIConversation.objects.create(user=self.user, title=title, provider=provider, model=model)
 
     def get_or_create_conversation(self, conversation_id=None, provider=None, model=""):

@@ -19,7 +19,7 @@ class OpenRouterProvider(OpenAIProvider):
     def list_models(self):
         try:
             response = requests.get(
-                f"{self.base_url.rstrip('/')}/models", headers=self._headers(), timeout=self._request_timeout(max(2, int(getattr(settings, "AI_MODEL_DISCOVERY_TIMEOUT_SECONDS", 6)))),
+                f"{self.base_url.rstrip('/')}/models", headers=self._headers(), allow_redirects=False, timeout=self._request_timeout(max(2, int(getattr(settings, "AI_MODEL_DISCOVERY_TIMEOUT_SECONDS", 6)))),
             )
         except requests.Timeout as exc:
             raise AIProviderError("OpenRouter request timed out.", category="timeout", retryable=True) from exc
@@ -33,7 +33,16 @@ class OpenRouterProvider(OpenAIProvider):
             data = response.json()
         except ValueError as exc:
             raise AIResponseError("OpenRouter returned invalid JSON.") from exc
-        return [{"id": item.get("id"), "name": item.get("name") or item.get("id"), "capabilities": ["chat"]} for item in data.get("data", []) if item.get("id")]
+        entries = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            raise AIResponseError("OpenRouter returned an invalid model list.")
+        models, seen = [], set()
+        for item in entries:
+            model_id = str(item.get("id") or "").strip() if isinstance(item, dict) else ""
+            if model_id and model_id not in seen:
+                seen.add(model_id)
+                models.append({"id": model_id, "name": str(item.get("name") or model_id), "capabilities": ["chat"]})
+        return models
 
 
 

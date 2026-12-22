@@ -16,8 +16,7 @@ def _provider_http_error(provider, response):
     headers = getattr(response, "headers", {}) or {}
     retry_after = headers.get("Retry-After")
     try:
-        retry_after = max(0, min(300, int(retry_after))
-                          ) if retry_after else None
+        retry_after = max(0, min(300, int(retry_after))) if retry_after else None
     except (TypeError, ValueError):
         retry_after = None
 
@@ -26,8 +25,7 @@ def _provider_http_error(provider, response):
         body = response.json() or {}
         error = body.get("error") or {}
         if isinstance(error, dict):
-            provider_code = str(
-                error.get("code") or error.get("type") or "")[:100]
+            provider_code = str(error.get("code") or error.get("type") or "")[:100]
         elif isinstance(error, str):
             provider_code = ""
     except Exception:
@@ -40,8 +38,7 @@ def _provider_http_error(provider, response):
             provider_code=provider_code,
         )
     if status_code == 429:
-        quota_codes = {"insufficient_quota", "billing_hard_limit_reached",
-                       "quota_exceeded", "payment_required"}
+        quota_codes = {"insufficient_quota", "billing_hard_limit_reached", "quota_exceeded", "payment_required"}
         if provider_code.lower() in quota_codes:
             return AIProviderError(
                 f"{provider} quota or billing limit has been exhausted.",
@@ -72,6 +69,7 @@ def _provider_http_error(provider, response):
     )
 
 
+
 class BaseAIProvider:
     name = None
 
@@ -99,8 +97,7 @@ class BaseAIProvider:
             # Accessing .port also validates malformed/out-of-range ports.
             _ = parsed.port
         except ValueError as exc:
-            raise AIConfigurationError(
-                "The configured provider URL is invalid.") from exc
+            raise AIConfigurationError("The configured provider URL is invalid.") from exc
 
         if (
             parsed.scheme not in {"http", "https"}
@@ -116,8 +113,7 @@ class BaseAIProvider:
 
         if getattr(settings, "ENVIRONMENT", "local") == "production" and self.name != "ollama":
             if parsed.scheme != "https":
-                raise AIConfigurationError(
-                    "External AI provider URLs must use HTTPS in production.")
+                raise AIConfigurationError("External AI provider URLs must use HTTPS in production.")
             try:
                 address = ipaddress.ip_address(hostname)
             except ValueError:
@@ -133,11 +129,12 @@ class BaseAIProvider:
         return raw.rstrip("/")
 
     def _request_timeout(self, timeout_seconds=None):
-        total = max(1, int(timeout_seconds or getattr(
-            settings, "AI_PROVIDER_TIMEOUT_SECONDS", 35)))
-        connect = max(
-            1, min(total, int(getattr(settings, "AI_PROVIDER_CONNECT_TIMEOUT_SECONDS", 5))))
-        read = max(1, total)
+        read_limit = timeout_seconds or getattr(
+            settings, "AI_PROVIDER_READ_TIMEOUT_SECONDS",
+            getattr(settings, "AI_PROVIDER_TIMEOUT_SECONDS", 35),
+        )
+        read = max(1, min(300, int(read_limit)))
+        connect = max(1, min(read, int(getattr(settings, "AI_PROVIDER_CONNECT_TIMEOUT_SECONDS", 5))))
         return (connect, read)
 
     def generate(self, messages, model=None, temperature=None, max_tokens=None, timeout_seconds=None):
@@ -148,8 +145,7 @@ class BaseAIProvider:
 
     def generate_stream(self, messages, model=None, temperature=None, max_tokens=None, timeout_seconds=None):
         # Safe compatibility fallback: providers can override with native streaming.
-        result = self.generate(messages, model=model, temperature=temperature,
-                               max_tokens=max_tokens, timeout_seconds=timeout_seconds)
+        result = self.generate(messages, model=model, temperature=temperature, max_tokens=max_tokens, timeout_seconds=timeout_seconds)
         yield result
 
     def validate_credentials(self):
@@ -185,8 +181,7 @@ class BaseAIProvider:
         return None
 
     def estimate_tokens(self, messages):
-        text = " ".join(str(item.get("content") or "")
-                        for item in messages if isinstance(item, dict))
+        text = " ".join(str(item.get("content") or "") for item in messages if isinstance(item, dict))
         return max(1, (len(text) + 3) // 4)
 
     def calculate_cost(self, *, input_tokens=0, output_tokens=0, model=None):
@@ -199,21 +194,17 @@ class BaseAIProvider:
         if not isinstance(data, dict):
             return {"input_tokens": None, "output_tokens": None, "usage_source": "unavailable"}
 
-        usage = data.get("usage") if isinstance(
-            data.get("usage"), dict) else {}
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
         if provider == "gemini":
-            usage = data.get("usageMetadata") if isinstance(
-                data.get("usageMetadata"), dict) else {}
+            usage = data.get("usageMetadata") if isinstance(data.get("usageMetadata"), dict) else {}
             input_tokens = usage.get("promptTokenCount")
             output_tokens = usage.get("candidatesTokenCount")
         elif provider == "ollama":
             input_tokens = data.get("prompt_eval_count")
             output_tokens = data.get("eval_count")
         else:
-            input_tokens = usage.get(
-                "prompt_tokens", usage.get("input_tokens"))
-            output_tokens = usage.get(
-                "completion_tokens", usage.get("output_tokens"))
+            input_tokens = usage.get("prompt_tokens", usage.get("input_tokens"))
+            output_tokens = usage.get("completion_tokens", usage.get("output_tokens"))
 
         def valid_count(value):
             if isinstance(value, bool):

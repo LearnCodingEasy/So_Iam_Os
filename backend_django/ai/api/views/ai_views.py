@@ -27,7 +27,7 @@ def provider_failure_http_status(exc):
         return status.HTTP_504_GATEWAY_TIMEOUT
     if category in {"rate_limit", "quota_exhausted"}:
         return status.HTTP_429_TOO_MANY_REQUESTS
-    if category in {"invalid_request_or_model", "model_not_found"}:
+    if category in {"invalid_request_or_model", "model_not_found", "no_models_installed"}:
         return status.HTTP_422_UNPROCESSABLE_ENTITY
     # Upstream 401/403 is not the user's SO_IAM_OS session authentication.
     return status.HTTP_502_BAD_GATEWAY
@@ -174,8 +174,10 @@ class AIProviderCredentialListCreateView(APIView):
         serializer = AIProviderCredentialSerializer(
             data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        credential = serializer.save()
+        from ai.services.provider_service import ProviderService
+        ProviderService(request.user).invalidate(credential.provider)
+        return Response(AIProviderCredentialSerializer(credential, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class AIProviderCredentialDetailView(APIView):
@@ -187,6 +189,8 @@ class AIProviderCredentialDetailView(APIView):
         AIProviderCredential.objects.filter(
             user=request.user, provider=provider
         ).delete()
+        from ai.services.provider_service import ProviderService
+        ProviderService(request.user).invalidate(provider)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -254,6 +258,8 @@ class AIProviderTestView(APIView):
         serializer = AIProviderTestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         selected_model = serializer.validated_data.get("model") or None
+        provider_reachable = None
+        diagnostic_stage = "provider_initialization"
         try:
             provider_name = str(provider or "").strip().lower()
             provider_obj = get_ai_provider(provider_name, user=request.user)
@@ -264,12 +270,20 @@ class AIProviderTestView(APIView):
             # daemon and installed model separately so a missing model is not
             # misreported as an opaque 20-second generation timeout.
             if provider_name == "ollama":
+                diagnostic_stage = "service_check"
                 installed_models = provider_obj.list_models()
+                provider_reachable = True
+                diagnostic_stage = "model_check"
                 installed_ids = {
                     str(item.get("id") or item.get("name") or "").strip()
                     for item in installed_models
                     if isinstance(item, dict)
                 }
+                if not installed_ids:
+                    raise AIProviderError(
+                        "Ollama is reachable, but no models are installed. Install one with: ollama pull gemma3:4b",
+                        category="no_models_installed", retryable=False,
+                    )
                 if effective_model and effective_model not in installed_ids:
                     raise AIProviderError(
                         f"Ollama is reachable, but model '{effective_model}' is not installed. Run: ollama pull {effective_model}",
@@ -282,6 +296,7 @@ class AIProviderTestView(APIView):
                     settings, "AI_PROVIDER_TEST_TIMEOUT_SECONDS", 90
                 ))),
             )
+            diagnostic_stage = "generation"
             result = provider_obj.generate(
                 messages=[{
                     "role": "user",
@@ -303,6 +318,8 @@ class AIProviderTestView(APIView):
                 "provider": provider,
                 "connected": True,
                 "generation_verified": True,
+                "service_reachable": True if provider_name == "ollama" else None,
+                "diagnostic_stage": "complete",
                 "model": (result or {}).get("model") or effective_model or "",
                 "response_preview": generated_text[:120],
             })
@@ -324,6 +341,8 @@ class AIProviderTestView(APIView):
                 "provider": provider,
                 "connected": False,
                 "generation_verified": False,
+                "service_reachable": provider_reachable,
+                "diagnostic_stage": diagnostic_stage,
                 "error": str(exc),
                 "error_code": getattr(exc, "category", "ai_error"),
                 "retryable": bool(getattr(exc, "retryable", False)),

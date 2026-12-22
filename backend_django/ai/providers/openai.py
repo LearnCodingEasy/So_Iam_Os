@@ -64,7 +64,7 @@ class OpenAIProvider(BaseAIProvider):
         normalized=selected_model.lower(); reasoning=normalized.startswith(("o1","o3","o4","gpt-5","gpt-6"))
         if temperature is not None and not reasoning: payload["temperature"]=temperature
         if max_tokens is not None: payload["max_completion_tokens" if reasoning else "max_tokens"]=max_tokens
-        try: response=requests.post(f"{self.base_url.rstrip('/')}/chat/completions",json=payload,headers=self._headers(),stream=True,timeout=timeout)
+        try: response=requests.post(f"{self.base_url.rstrip('/')}/chat/completions",json=payload,headers=self._headers(),stream=True,timeout=timeout,allow_redirects=False)
         except requests.Timeout as exc: raise AIProviderError(f"{self.name} request timed out.",category="timeout",retryable=True) from exc
         except requests.RequestException as exc: raise AIProviderError(f"{self.name} connection failed.",category="network_error",retryable=True) from exc
         if not response.ok: raise _provider_http_error(self.name,response)
@@ -118,12 +118,18 @@ class OpenAIProvider(BaseAIProvider):
             data = response.json()
         except ValueError as exc:
             raise AIResponseError(f"{self.name} returned invalid JSON.") from exc
+        entries = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            raise AIResponseError(f"{self.name} returned an invalid model list.")
         models = []
-        for item in data.get("data", []):
-            model_id = item.get("id")
-            if model_id:
-                models.append({"id": model_id, "name": model_id,
-                              "capabilities": ["chat"]})
+        seen = set()
+        for item in entries:
+            model_id = item.get("id") if isinstance(item, dict) else None
+            if model_id and str(model_id) not in seen:
+                model_id = str(model_id).strip()
+                if model_id:
+                    seen.add(model_id)
+                    models.append({"id": model_id, "name": model_id, "capabilities": ["chat"]})
         return models
 
 

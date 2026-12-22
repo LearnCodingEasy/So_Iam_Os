@@ -2,20 +2,35 @@ from django.utils import timezone
 from ..models import AIProviderCredential
 from ..providers import get_ai_provider
 
+
 class CredentialService:
-    def __init__(self,user): self.user=user
-    def save(self,provider,api_key,metadata=None):
-        obj,_=AIProviderCredential.objects.get_or_create(user=self.user,provider=provider)
-        obj.set_api_key(api_key); obj.metadata=metadata or {}; obj.status='needs_review'; obj.save()
+    def __init__(self, user):
+        self.user = user
+
+    def save(self, provider, api_key=None, metadata=None):
+        """Partially upsert one user's provider credential without data loss."""
+        obj, created = AIProviderCredential.objects.get_or_create(
+            user=self.user, provider=provider
+        )
+        changed_fields = []
+        if isinstance(metadata, dict) and metadata:
+            obj.metadata = {**(obj.metadata or {}), **metadata}
+            changed_fields.append("metadata")
+        if api_key is not None and str(api_key).strip():
+            obj.set_api_key(str(api_key).strip())
+            obj.status = "needs_review"
+            changed_fields.extend(["encrypted_api_key", "status"])
+        if changed_fields:
+            obj.save(update_fields=[*changed_fields, "updated_at"])
         return obj
-    def validate(self,provider,model=''):
-        obj=AIProviderCredential.objects.filter(user=self.user,provider=provider).first()
-        if not obj or not obj.has_api_key: return {'valid':False,'status':'needs_review','error':'Credential is missing.'}
+
+    def validate(self, provider, model=""):
+        obj = AIProviderCredential.objects.filter(user=self.user, provider=provider).first()
+        if not obj or not obj.has_api_key:
+            return {"valid": False, "status": "needs_review", "error": "Credential is missing."}
         try:
             result = get_ai_provider(provider, user=self.user).health_check()
             valid = bool(result.get("healthy"))
-            # A reachable-but-unhealthy endpoint or an inconclusive probe does
-            # not prove that the saved credential is invalid.
             credential_status = "valid" if valid else "needs_review"
         except Exception as exc:
             valid = False

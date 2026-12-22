@@ -20,7 +20,7 @@ class DeepSeekProvider(OpenAIProvider):
         try:
             response = requests.get(
                 f"{self.base_url.rstrip('/')}/models",
-                headers=self._headers(), timeout=self._request_timeout(max(2, int(getattr(settings, "AI_MODEL_DISCOVERY_TIMEOUT_SECONDS", 6)))),
+                headers=self._headers(), allow_redirects=False, timeout=self._request_timeout(max(2, int(getattr(settings, "AI_MODEL_DISCOVERY_TIMEOUT_SECONDS", 6)))),
             )
         except requests.Timeout as exc:
             raise AIProviderError("DeepSeek request timed out.", category="timeout", retryable=True) from exc
@@ -34,10 +34,17 @@ class DeepSeekProvider(OpenAIProvider):
             data = response.json()
         except ValueError as exc:
             raise AIResponseError("DeepSeek returned invalid JSON.") from exc
-        return [
-            {"id": item.get("id"), "name": item.get("id"), "capabilities": ["chat"]}
-            for item in data.get("data", []) if item.get("id")
-        ]
+        entries = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            raise AIResponseError("DeepSeek returned an invalid model list.")
+        models, seen = [], set()
+        for item in entries:
+            model_id = item.get("id") if isinstance(item, dict) else None
+            model_id = str(model_id or "").strip()
+            if model_id and model_id not in seen:
+                seen.add(model_id)
+                models.append({"id": model_id, "name": model_id, "capabilities": ["chat"]})
+        return models
 
 
 

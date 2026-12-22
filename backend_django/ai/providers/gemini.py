@@ -47,6 +47,7 @@ class GeminiProvider(BaseAIProvider):
                 headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
                 json=payload,
                 timeout=request_timeout,
+                allow_redirects=False,
             )
         except requests.Timeout as exc:
             raise AIProviderError("Gemini request timed out.", category="timeout", retryable=True) from exc
@@ -73,6 +74,7 @@ class GeminiProvider(BaseAIProvider):
             response = requests.get(
                 url,
                 headers={"x-goog-api-key": self.api_key},
+                allow_redirects=False,
                 timeout=self._request_timeout(max(2, int(getattr(settings, "AI_MODEL_DISCOVERY_TIMEOUT_SECONDS", 6)))),
             )
         except requests.Timeout as exc:
@@ -87,10 +89,16 @@ class GeminiProvider(BaseAIProvider):
             data = response.json()
         except ValueError as exc:
             raise AIResponseError("Gemini returned invalid JSON.") from exc
-        models = []
-        for item in data.get("models", []):
-            name = item.get("name", "").replace("models/", "")
+        entries = data.get("models") if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            raise AIResponseError("Gemini returned an invalid model list.")
+        models, seen = [], set()
+        for item in entries:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").removeprefix("models/").strip()
             methods = item.get("supportedGenerationMethods", [])
-            if name and "generateContent" in methods:
+            if name and isinstance(methods, list) and "generateContent" in methods and name not in seen:
+                seen.add(name)
                 models.append({"id": name, "name": name, "capabilities": ["chat"]})
         return models

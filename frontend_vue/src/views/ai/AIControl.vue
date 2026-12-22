@@ -41,17 +41,6 @@
       </div>
     </header>
 
-    <!-- Global Provider Message -->
-    <prime_message
-      v-if="providerMessage"
-      :severity="providerMessage.severity"
-      :closable="true"
-      class="shadow-sm"
-      @close="providerMessage = null"
-    >
-      {{ providerMessage.text }}
-    </prime_message>
-
     <!-- Section 1: Providers Config & Status -->
     <section class="provider-grid grid grid-cols-1 xl:grid-cols-12 gap-5">
       <!-- Provider Form -->
@@ -88,7 +77,6 @@
                 optionValue="value"
                 placeholder="اختر المزود"
                 class="w-full"
-                @change="loadModels()"
               />
             </div>
 
@@ -792,6 +780,7 @@ import NProgress from 'nprogress'
 import MultiSelect from 'primevue/multiselect'
 import AIOperationsView from '@/components/ai/AIOperationsView.vue'
 import MarkdownRenderer from '@/components/ai/MarkdownRenderer.vue'
+import { toastNotify } from '@/services/Shared/toastService'
 import { sendMessage, streamMessage } from '@/services/AI/Ai'
 import {
   approveLearningPlan,
@@ -811,6 +800,7 @@ import {
   getAIConversation,
   setAIConversationAction,
 } from '@/services/AI/aiControl'
+import { resolveConversationModel, resolveProviderModel } from '@/services/AI/aiModelSelection'
 
 const { locale } = useI18n()
 const direction = computed(() => (locale.value === 'ar' ? 'rtl' : 'ltr'))
@@ -825,6 +815,9 @@ const providerOptions = [
 const settings = ref({ preferred_provider: 'ollama', preferred_model: '' })
 const selectedProvider = ref('ollama')
 const selectedModel = ref('')
+// Conversation selections are request-scoped and never mutate global preferences.
+const conversationSelection = ref(null)
+let modelDiscoveryRequest = 0
 const useTaskRouting = ref(true)
 
 const credentials = ref([])
@@ -922,20 +915,19 @@ const credentialStatus = computed(() =>
 
 function syncProviderConfiguration(provider = selectedProvider.value) {
   const saved = credentials.value.find((item) => item.provider === provider)
-  if (!saved) {
-    baseUrl.value = ''
-    model.value = ''
-    priority.value = 100
-    providerEnabled.value = true
-    if (settings.value.preferred_provider !== provider) selectedModel.value = ''
-    return
-  }
-  baseUrl.value = saved.base_url || ''
-  model.value = saved.model || ''
-  priority.value = saved.priority ?? 100
-  providerEnabled.value = saved.enabled !== false
-  if (saved.model) selectedModel.value = saved.model
-  else if (settings.value.preferred_provider !== provider) selectedModel.value = ''
+  baseUrl.value = saved?.base_url || ''
+  model.value = saved?.model || ''
+  priority.value = saved?.priority ?? 100
+  providerEnabled.value = saved?.enabled !== false
+
+  // Global preference wins only for the globally selected provider. Other
+  // providers keep their own credential metadata model and never borrow it.
+  selectedModel.value = resolveProviderModel({
+    provider,
+    preferredProvider: settings.value.preferred_provider,
+    preferredModel: settings.value.preferred_model,
+    credentialModel: saved?.model,
+  })
 }
 
 function loadTaskPolicy(taskType = selectedTaskType.value) {
@@ -997,10 +989,9 @@ async function load() {
     loadTaskPolicy()
     await Promise.all([loadModels(), refreshConversations()])
   } catch (error) {
-    providerMessage.value = {
-      severity: 'error',
-      text: error?.response?.data?.detail || 'تعذر تحميل إعدادات الذكاء الاصطناعي.',
-    }
+    const msg = error?.response?.data?.detail || 'تعذر تحميل إعدادات الذكاء الاصطناعي.'
+    providerMessage.value = { severity: 'error', text: msg }
+    toastNotify.error('تعذر التحميل', msg)
   }
 }
 
@@ -1018,17 +1009,18 @@ const saveProviderCredential = handleSubmit(async (values) => {
     }
     if (values.apiKey.trim()) credentialPayload.api_key = values.apiKey.trim()
     await saveCredential(credentialPayload)
+    if (selectedProvider.value === settings.value.preferred_provider) {
+      settings.value = await updateAISettings({ preferred_model: selectedModel.value })
+    }
     apiKey.value = ''
     await refreshProviderData()
-    providerMessage.value = {
-      severity: 'success',
-      text: `تم حفظ إعدادات ${providerLabel(selectedProvider.value)} بشكل آمن.`,
-    }
+    const msg = `تم حفظ إعدادات ${providerLabel(selectedProvider.value)} بشكل آمن.`
+    providerMessage.value = { severity: 'success', text: msg }
+    toastNotify.success('تم الحفظ', msg)
   } catch (error) {
-    providerMessage.value = {
-      severity: 'error',
-      text: error?.response?.data?.detail || 'تعذر حفظ المفتاح.',
-    }
+    const msg = error?.response?.data?.detail || 'تعذر حفظ المفتاح.'
+    providerMessage.value = { severity: 'error', text: msg }
+    toastNotify.error('فشل الحفظ', msg)
   } finally {
     savingCredential.value = false
     NProgress.done()
@@ -1040,12 +1032,13 @@ async function removeCredential(provider) {
   try {
     await deleteCredential(provider)
     await refreshProviderData()
-    providerMessage.value = {
-      severity: 'success',
-      text: `تم حذف بيانات ${providerLabel(provider)}.`,
-    }
+    const msg = `تم حذف بيانات ${providerLabel(provider)}.`
+    providerMessage.value = { severity: 'success', text: msg }
+    toastNotify.success('تم الحذف', msg)
   } catch {
-    providerMessage.value = { severity: 'error', text: 'تعذر حذف بيانات المزود.' }
+    const msg = 'تعذر حذف بيانات المزود.'
+    providerMessage.value = { severity: 'error', text: msg }
+    toastNotify.error('فشل الحذف', msg)
   }
 }
 
@@ -1056,13 +1049,14 @@ async function saveProviderSettings() {
       preferred_provider: selectedProvider.value,
       preferred_model: selectedModel.value,
     })
-    providerMessage.value = { severity: 'success', text: 'تم تحديث المزود الافتراضي.' }
+    const msg = 'تم تحديث المزود الافتراضي.'
+    providerMessage.value = { severity: 'success', text: msg }
+    toastNotify.success('تم التحديث', msg)
     await refreshProviderData()
   } catch (error) {
-    providerMessage.value = {
-      severity: 'error',
-      text: error?.response?.data?.detail || 'تعذر تحديث الإعدادات.',
-    }
+    const msg = error?.response?.data?.detail || 'تعذر تحديث الإعدادات.'
+    providerMessage.value = { severity: 'error', text: msg }
+    toastNotify.error('فشل التحديث', msg)
   } finally {
     savingSettings.value = false
   }
@@ -1072,17 +1066,17 @@ async function testProvider() {
   testingProvider.value = true
   try {
     const result = await testProviderConnection(selectedProvider.value, selectedModel.value)
+    const ok = Boolean(result.connected && result.generation_verified !== false)
     providerTestResults.value = {
       ...providerTestResults.value,
-      [selectedProvider.value]: Boolean(result.connected && result.generation_verified !== false),
+      [selectedProvider.value]: ok,
     }
-    providerMessage.value = {
-      severity: result.connected && result.generation_verified !== false ? 'success' : 'error',
-      text:
-        result.connected && result.generation_verified !== false
-          ? `تم التحقق من الاتصال والتوليد باستخدام ${result.model || selectedModel.value || selectedProvider.value}.`
-          : result.error || 'فشل الاتصال أو اختبار التوليد.',
-    }
+    const msg = ok
+      ? `تم التحقق من الاتصال والتوليد باستخدام ${result.model || selectedModel.value || selectedProvider.value}.`
+      : result.error || 'فشل الاتصال أو اختبار التوليد.'
+    providerMessage.value = { severity: ok ? 'success' : 'error', text: msg }
+    if (ok) toastNotify.success('نجاح الاختبار', msg)
+    else toastNotify.error('فشل الاختبار', msg)
     if (result.connected) await loadModels(true)
     await refreshProviderData()
   } catch (error) {
@@ -1098,32 +1092,36 @@ async function testProvider() {
             : failure.error_code === 'timeout'
               ? 'انتهت مهلة الاتصال بالمزود. تحقق من تشغيل الخدمة أو جرّب مهلة أطول.'
               : failure.error
-    providerMessage.value = {
-      severity: 'error',
-      text: diagnostic || error?.message || 'فشل اختبار الاتصال.',
-    }
+    const msg = diagnostic || error?.message || 'فشل اختبار الاتصال.'
+    providerMessage.value = { severity: 'error', text: msg }
+    toastNotify.error('فشل الاتصال', msg)
   } finally {
     testingProvider.value = false
   }
 }
 
 async function loadModels(force = false) {
+  const provider = selectedProvider.value
+  const requestId = ++modelDiscoveryRequest
   loadingModels.value = true
-  modelOptions.value = []
   try {
-    const result = await getProviderModels(selectedProvider.value, force)
+    const result = await getProviderModels(provider, force)
+    // Ignore a late response from a provider that is no longer selected.
+    if (requestId !== modelDiscoveryRequest || provider !== selectedProvider.value) return
     modelOptions.value = (result.models || []).map((item) => ({
       label: item.name || item.id,
       value: item.id,
     }))
+    if (force) toastNotify.info('تحديث النماذج', `تم تحديث قائمة نماذج ${providerLabel(provider)}.`)
   } catch (error) {
-    providerMessage.value = {
-      severity: 'warn',
-      text:
-        error?.response?.data?.error || 'تعذر تحميل قائمة النماذج؛ يمكنك كتابة اسم الموديل يدويًا.',
-    }
+    if (requestId !== modelDiscoveryRequest || provider !== selectedProvider.value) return
+    // Keep the current/manual model value when discovery is unavailable.
+    const msg =
+      error?.response?.data?.error || 'تعذر تحميل قائمة النماذج؛ يمكنك كتابة اسم الموديل يدويًا.'
+    providerMessage.value = { severity: 'warn', text: msg }
+    toastNotify.warn('تنبيه النماذج', msg)
   } finally {
-    loadingModels.value = false
+    if (requestId === modelDiscoveryRequest) loadingModels.value = false
   }
 }
 
@@ -1143,25 +1141,35 @@ async function startNewConversation() {
       title: '',
     })
     activeConversationId.value = conversation.id
+    conversationSelection.value = resolveConversationModel(
+      conversation,
+      selectedProvider.value,
+      selectedModel.value,
+    )
     messages.value = conversation.messages || []
     await refreshConversations()
+    toastNotify.success('محادثة جديدة', 'تم إنشاء محادثة جديدة بنجاح.')
   } catch (error) {
-    chatError.value = error?.response?.data?.detail || 'تعذر إنشاء محادثة جديدة.'
+    const msg = error?.response?.data?.detail || 'تعذر إنشاء محادثة جديدة.'
+    chatError.value = msg
+    toastNotify.error('تعذر الإنشاء', msg)
   }
 }
 
 async function selectConversation() {
   if (!activeConversationId.value) {
+    conversationSelection.value = null
     messages.value = []
     return
   }
   try {
     const conversation = await getAIConversation(activeConversationId.value)
-    if (conversation.provider) selectedProvider.value = conversation.provider
-    if (conversation.model) selectedModel.value = conversation.model
+    conversationSelection.value = resolveConversationModel(conversation, selectedProvider.value, '')
     messages.value = conversation.messages || []
   } catch (error) {
-    chatError.value = error?.response?.data?.detail || 'تعذر تحميل المحادثة.'
+    const msg = error?.response?.data?.detail || 'تعذر تحميل المحادثة.'
+    chatError.value = msg
+    toastNotify.error('تعذر التحميل', msg)
   }
 }
 
@@ -1170,10 +1178,14 @@ async function archiveConversation() {
   try {
     await setAIConversationAction(activeConversationId.value, 'archive')
     activeConversationId.value = null
+    conversationSelection.value = null
     messages.value = []
     await refreshConversations()
+    toastNotify.success('تمت الأرشفة', 'تمت أرشفة المحادثة الحالية.')
   } catch (error) {
-    chatError.value = error?.response?.data?.detail || 'تعذر أرشفة المحادثة.'
+    const msg = error?.response?.data?.detail || 'تعذر أرشفة المحادثة.'
+    chatError.value = msg
+    toastNotify.error('فشلت الأرشفة', msg)
   }
 }
 
@@ -1192,12 +1204,13 @@ async function saveEngineSettings() {
     const saved = await updateAISettings(payload)
     engineSettings.value = { ...engineSettings.value, ...saved }
     settings.value = { ...settings.value, ...saved }
-    providerMessage.value = { severity: 'success', text: 'تم حفظ سياسات محرك AI.' }
+    const msg = 'تم حفظ سياسات محرك AI.'
+    providerMessage.value = { severity: 'success', text: msg }
+    toastNotify.success('تم الحفظ', msg)
   } catch (error) {
-    providerMessage.value = {
-      severity: 'error',
-      text: error?.response?.data?.detail || 'تعذر حفظ سياسات المحرك.',
-    }
+    const msg = error?.response?.data?.detail || 'تعذر حفظ سياسات المحرك.'
+    providerMessage.value = { severity: 'error', text: msg }
+    toastNotify.error('فشل الحفظ', msg)
   } finally {
     savingEngineSettings.value = false
   }
@@ -1227,18 +1240,16 @@ async function saveTaskPolicy() {
     const saved = await updateAISettings({ task_routing_policies: policies })
     engineSettings.value = { ...engineSettings.value, ...saved }
     settings.value = { ...settings.value, ...saved }
-    providerMessage.value = {
-      severity: 'success',
-      text: `تم حفظ توجيه مهمة ${selectedTaskType.value}.`,
-    }
+    const msg = `تم حفظ توجيه مهمة ${selectedTaskType.value}.`
+    providerMessage.value = { severity: 'success', text: msg }
+    toastNotify.success('تم الحفظ', msg)
   } catch (error) {
-    providerMessage.value = {
-      severity: 'error',
-      text:
-        error?.response?.data?.task_routing_policies?.[0] ||
-        error?.response?.data?.detail ||
-        'تعذر حفظ سياسة المهمة.',
-    }
+    const msg =
+      error?.response?.data?.task_routing_policies?.[0] ||
+      error?.response?.data?.detail ||
+      'تعذر حفظ سياسة المهمة.'
+    providerMessage.value = { severity: 'error', text: msg }
+    toastNotify.error('فشل الحفظ', msg)
   } finally {
     savingTaskPolicy.value = false
   }
@@ -1250,12 +1261,14 @@ async function send() {
   chatError.value = ''
   const question = prompt.value.trim()
   const userMessageId = `user-${Date.now()}`
+  const requestProvider = conversationSelection.value?.provider || selectedProvider.value
+  const requestModel = conversationSelection.value?.model || selectedModel.value
   const assistantMessage = {
     id: `assistant-${Date.now()}`,
     role: 'assistant',
     content: '',
-    provider: selectedProvider.value,
-    model: selectedModel.value,
+    provider: requestProvider,
+    model: requestModel,
   }
   messages.value.push({ id: userMessageId, role: 'user', content: question }, assistantMessage)
   prompt.value = ''
@@ -1264,8 +1277,8 @@ async function send() {
     const options = {
       message: question,
       conversation_id: activeConversationId.value,
-      provider: selectedProvider.value,
-      model: selectedModel.value,
+      provider: requestProvider,
+      model: requestModel,
       useTaskRouting: useTaskRouting.value,
       taskType: 'chat',
       timeoutSeconds: engineSettings.value.timeout_seconds,
@@ -1288,15 +1301,32 @@ async function send() {
       result.message?.provider || result.provider || assistantMessage.provider
     assistantMessage.model = result.message?.model || result.model || assistantMessage.model
     await refreshConversations()
+    // Read the persisted primary selection from the conversation list. The
+    // actual response provider may be a temporary fallback and must not become
+    // the next request's primary provider in frontend state.
+    const savedConversation = conversations.value.find(
+      (item) => item.id === activeConversationId.value,
+    )
+    if (savedConversation) {
+      conversationSelection.value = resolveConversationModel(
+        savedConversation,
+        requestProvider,
+        requestModel,
+      )
+    }
   } catch (error) {
     if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') {
-      chatError.value = 'تم إيقاف التوليد بناءً على طلبك.'
+      const msg = 'تم إيقاف التوليد بناءً على طلبك.'
+      chatError.value = msg
+      toastNotify.info('تم الإيقاف', msg)
       if (!assistantMessage.content) assistantMessage.content = 'تم إيقاف الاستجابة قبل اكتمالها.'
     } else {
-      chatError.value =
+      const msg =
         error?.response?.data?.error ||
         error?.message ||
         'تعذر الاتصال بمزود الذكاء الاصطناعي. راجع إعدادات المزودين.'
+      chatError.value = msg
+      toastNotify.error('فشل الإرسال', msg)
       if (!assistantMessage.content)
         messages.value = messages.value.filter((item) => item.id !== assistantMessage.id)
     }
@@ -1322,8 +1352,11 @@ async function generate() {
       model: settings.value.preferred_model,
     })
     plan.value = result.plan
+    toastNotify.success('تمت المعاينة', 'تم إنشاء معاينة خطة التعلم.')
   } catch (error) {
-    planError.value = error?.response?.data?.error || 'تعذر إنشاء المعاينة.'
+    const msg = error?.response?.data?.error || 'تعذر إنشاء المعاينة.'
+    planError.value = msg
+    toastNotify.error('فشل الإنشاء', msg)
   } finally {
     generating.value = false
   }
@@ -1334,10 +1367,15 @@ async function poll(taskId) {
     await new Promise((resolve) => setTimeout(resolve, 2000))
     taskStatus.value = await getTaskStatus(taskId)
     if (['completed', 'success', 'failed', 'failure'].includes(taskStatus.value.status)) {
-      if (taskStatus.value.status === 'success' && taskStatus.value.result)
+      if (taskStatus.value.status === 'success' && taskStatus.value.result) {
         plan.value = taskStatus.value.result.plan || taskStatus.value.result
-      if (['failed', 'failure'].includes(taskStatus.value.status))
-        planError.value = taskStatus.value.error || 'فشلت مهمة توليد خطة التعلم.'
+        toastNotify.success('اكتملت الخطة', 'تم توليد خطة التعلم في الخلفية.')
+      }
+      if (['failed', 'failure'].includes(taskStatus.value.status)) {
+        const msg = taskStatus.value.error || 'فشلت مهمة توليد خطة التعلم.'
+        planError.value = msg
+        toastNotify.error('فشلت المهمة', msg)
+      }
       break
     }
   }
@@ -1355,13 +1393,16 @@ async function generateAsync() {
       model: settings.value.preferred_model,
     })
     taskStatus.value = task
+    toastNotify.info('بدأت المهمة', 'جاري توليد خطة التعلم في الخلفية...')
     await poll(task.task_id)
   } catch (error) {
-    planError.value =
+    const msg =
       error?.response?.data?.detail ||
       error?.response?.data?.error ||
       error?.message ||
       'تعذر بدء مهمة التعلم.'
+    planError.value = msg
+    toastNotify.error('تعذر البدء', msg)
   } finally {
     asyncGenerating.value = false
   }
@@ -1373,14 +1414,24 @@ async function approve() {
   try {
     await approveLearningPlan(plan.value)
     planError.value = ''
+    toastNotify.success('تم الاعتماد', 'تم اعتماد خطة التعلم وإنشاؤها بنجاح.')
   } catch (error) {
-    planError.value = error?.response?.data?.error || 'تعذر اعتماد خطة التعلم.'
+    const msg = error?.response?.data?.error || 'تعذر اعتماد خطة التعلم.'
+    planError.value = msg
+    toastNotify.error('فشل الاعتماد', msg)
   } finally {
     approving.value = false
   }
 }
 
-watch(selectedProvider, (provider) => syncProviderConfiguration(provider))
+watch(selectedProvider, (provider) => {
+  // Explicitly changing the provider exits the conversation's saved model
+  // context for subsequent requests without changing global preferences.
+  conversationSelection.value = null
+  modelOptions.value = []
+  syncProviderConfiguration(provider)
+  loadModels()
+})
 watch(selectedTaskType, (taskType) => loadTaskPolicy(taskType))
 
 onMounted(load)

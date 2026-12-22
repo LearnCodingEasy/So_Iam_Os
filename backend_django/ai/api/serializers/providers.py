@@ -14,9 +14,12 @@ class AIProviderTestSerializer(serializers.Serializer):
 
 class AIProviderCredentialSerializer(serializers.ModelSerializer):
     has_api_key = serializers.BooleanField(read_only=True)
-    base_url = serializers.CharField(required=False, allow_blank=True, write_only=False)
-    model = serializers.CharField(required=False, allow_blank=True, write_only=False)
-    priority = serializers.IntegerField(required=False, min_value=1, max_value=999, write_only=False)
+    base_url = serializers.CharField(
+        required=False, allow_blank=True, write_only=False)
+    model = serializers.CharField(
+        required=False, allow_blank=True, write_only=False)
+    priority = serializers.IntegerField(
+        required=False, min_value=1, max_value=999, write_only=False)
     enabled = serializers.BooleanField(required=False, write_only=False)
 
     api_key = serializers.CharField(
@@ -64,15 +67,18 @@ class AIProviderCredentialSerializer(serializers.ModelSerializer):
         data["priority"] = metadata.get("priority", 100)
         data["enabled"] = metadata.get("enabled", True)
         # Never expose arbitrary metadata that could accidentally contain secrets.
-        data["metadata"] = {k: v for k, v in metadata.items() if k in {"priority", "enabled", "base_url", "model"}}
+        data["metadata"] = {k: v for k, v in metadata.items(
+        ) if k in {"priority", "enabled", "base_url", "model"}}
         return data
 
     def _merge_metadata(self, validated_data):
         keys = {"base_url", "model", "priority", "enabled"}
         supplied = validated_data.get("metadata") or {}
         if not isinstance(supplied, dict):
-            raise serializers.ValidationError({"metadata": "Metadata must be an object."})
-        metadata = {key: value for key, value in supplied.items() if key in keys}
+            raise serializers.ValidationError(
+                {"metadata": "Metadata must be an object."})
+        metadata = {key: value for key,
+                    value in supplied.items() if key in keys}
         for key in keys:
             if key in validated_data:
                 metadata[key] = validated_data.pop(key)
@@ -98,7 +104,8 @@ class AIProviderCredentialSerializer(serializers.ModelSerializer):
             changed_fields.append("metadata")
         if api_key:
             obj.set_api_key(api_key)
-            changed_fields.append("encrypted_api_key")
+            obj.status = "needs_review"
+            changed_fields.extend(["encrypted_api_key", "status"])
         if changed_fields:
             obj.save(update_fields=[*changed_fields, "updated_at"])
         return obj
@@ -107,13 +114,15 @@ class AIProviderCredentialSerializer(serializers.ModelSerializer):
         api_key = validated_data.pop("api_key", None)
         metadata = self._merge_metadata(validated_data)
         if metadata:
-            validated_data["metadata"] = {**(instance.metadata or {}), **metadata}
+            validated_data["metadata"] = {
+                **(instance.metadata or {}), **metadata}
 
         for key, value in validated_data.items():
             setattr(instance, key, value)
 
         if api_key:
             instance.set_api_key(api_key)
+            instance.status = "needs_review"
 
         instance.save()
 

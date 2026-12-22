@@ -1,6 +1,6 @@
 import requests
 from django.conf import settings
-from ..exceptions import AIConfigurationError, AIProviderError, AIResponseError
+from ..exceptions import AIConfigurationError, AIError, AIProviderError, AIResponseError
 from .base import BaseAIProvider, _provider_http_error
 
 class OllamaProvider(BaseAIProvider):
@@ -27,7 +27,7 @@ class OllamaProvider(BaseAIProvider):
         headers = {"Authorization": f"Bearer {self.auth_token}"} if self.auth_token else {}
         try:
             response = requests.post(
-                f"{self.base_url.rstrip('/')}/api/chat", json=payload, headers=headers, timeout=self._request_timeout(timeout_seconds))
+                f"{self.base_url.rstrip('/')}/api/chat", json=payload, headers=headers, timeout=self._request_timeout(timeout_seconds), allow_redirects=False)
         except requests.Timeout as exc:
             raise AIProviderError("Ollama request timed out.", category="timeout", retryable=True) from exc
         except requests.ConnectionError as exc:
@@ -65,6 +65,7 @@ class OllamaProvider(BaseAIProvider):
                 headers=headers,
                 stream=True,
                 timeout=self._request_timeout(timeout_seconds),
+                allow_redirects=False,
             )
         except requests.Timeout as exc:
             raise AIProviderError("Ollama request timed out.", category="timeout", retryable=True) from exc
@@ -91,10 +92,32 @@ class OllamaProvider(BaseAIProvider):
         finally:
             response.close()
 
+
+    def health_check(self):
+        try:
+            models = self.list_models()
+            return {
+                "healthy": bool(models),
+                "service_reachable": True,
+                "models_installed": len(models),
+                "provider": self.name,
+                "error_code": None if models else "no_models_installed",
+            }
+        except AIError as exc:
+            return {
+                "healthy": False,
+                "service_reachable": False,
+                "models_installed": 0,
+                "provider": self.name,
+                "error_code": exc.category,
+                "retryable": exc.retryable,
+                "provider_status": getattr(exc, "status_code", None),
+            }
+
     def list_models(self):
         try:
             response = requests.get(
-                f"{self.base_url.rstrip('/')}/api/tags", timeout=self._request_timeout(max(2, int(getattr(settings, "AI_MODEL_DISCOVERY_TIMEOUT_SECONDS", 6)))))
+                f"{self.base_url.rstrip('/')}/api/tags", allow_redirects=False, timeout=self._request_timeout(max(2, int(getattr(settings, "AI_MODEL_DISCOVERY_TIMEOUT_SECONDS", 6)))))
         except requests.Timeout as exc:
             raise AIProviderError("Ollama model discovery timed out.", category="timeout", retryable=True) from exc
         except requests.ConnectionError as exc:
@@ -107,7 +130,16 @@ class OllamaProvider(BaseAIProvider):
             data = response.json()
         except ValueError as exc:
             raise AIResponseError("Ollama returned invalid JSON.") from exc
-        return [{"id": item.get("name"), "name": item.get("name"), "capabilities": ["chat"]} for item in data.get("models", []) if item.get("name")]
+        entries = data.get("models") if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            raise AIResponseError("Ollama returned an invalid model list.")
+        models, seen = [], set()
+        for item in entries:
+            model_id = str(item.get("name") or "").strip() if isinstance(item, dict) else ""
+            if model_id and model_id not in seen:
+                seen.add(model_id)
+                models.append({"id": model_id, "name": model_id, "capabilities": ["chat"]})
+        return models
 
 
 

@@ -95,3 +95,61 @@ class NonStreamingTimeoutPropagationTests(SimpleTestCase):
             get_provider.return_value.generate.call_args.kwargs["timeout_seconds"],
             75,
         )
+
+
+class ProviderTimeoutAndDiscoveryTests(SimpleTestCase):
+    @override_settings(AI_PROVIDER_CONNECT_TIMEOUT_SECONDS=3, AI_PROVIDER_READ_TIMEOUT_SECONDS=41)
+    def test_connect_and_read_timeouts_are_configured_separately(self):
+        provider = OpenAIProvider.__new__(OpenAIProvider)
+        from ai.providers.base import BaseAIProvider
+        self.assertEqual(BaseAIProvider._request_timeout(provider), (3, 41))
+        self.assertEqual(BaseAIProvider._request_timeout(provider, 12), (3, 12))
+
+    @override_settings(OPENAI_API_KEY="test-key", OPENAI_BASE_URL="https://api.openai.com/v1")
+    @patch("ai.providers.openai.requests.get")
+    def test_malformed_model_discovery_response_is_normalized(self, mock_get):
+        from ai.exceptions import AIResponseError
+        response = Mock(ok=True)
+        response.json.return_value = {"data": {"not": "a-list"}}
+        mock_get.return_value = response
+        with self.assertRaises(AIResponseError):
+            OpenAIProvider().list_models()
+        self.assertFalse(mock_get.call_args.kwargs.get("allow_redirects", True))
+
+
+class OpenAICredentialResolutionTests(SimpleTestCase):
+    def test_user_credential_takes_precedence_over_environment_key(self):
+        from types import SimpleNamespace
+        from ai.providers.openai import OpenAIProvider
+        credential = SimpleNamespace(
+            has_api_key=True,
+            metadata={},
+            get_api_key=lambda: "user-scoped-key",
+            save=Mock(),
+        )
+        user = SimpleNamespace(pk=17, is_authenticated=True)
+        with override_settings(OPENAI_API_KEY="environment-key"):
+            with patch("ai.providers.base.AIProviderCredential.objects.filter") as query:
+                query.return_value.first.return_value = credential
+                provider = OpenAIProvider(user=user)
+        self.assertEqual(provider.api_key, "user-scoped-key")
+
+    @override_settings(OPENAI_API_KEY="environment-key")
+    def test_environment_key_is_used_when_user_credential_is_missing(self):
+        from types import SimpleNamespace
+        user = SimpleNamespace(pk=18, is_authenticated=True)
+        with patch("ai.providers.base.AIProviderCredential.objects.filter") as query:
+            query.return_value.first.return_value = None
+            provider = OpenAIProvider(user=user)
+        self.assertEqual(provider.api_key, "environment-key")
+
+    @override_settings(OPENAI_API_KEY="test-key", OPENAI_BASE_URL="https://api.openai.com/v1")
+    @patch("ai.providers.openai.requests.post")
+    def test_generation_uses_bearer_auth_and_disables_redirects(self, mock_post):
+        response = Mock(ok=True)
+        response.json.return_value = {"choices": [{"message": {"content": "OK"}}]}
+        mock_post.return_value = response
+        OpenAIProvider().generate([{"role": "user", "content": "hello"}], model="gpt-4o-mini")
+        kwargs = mock_post.call_args.kwargs
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer test-key")
+        self.assertFalse(kwargs["allow_redirects"])

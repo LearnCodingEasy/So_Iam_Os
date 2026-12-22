@@ -4,6 +4,9 @@
 
 @use 'Agents/agentsView';
 
+// HomeView
+@use 'Shared/HomeView';
+
 @use 'AI/AIChat';
 @use 'Automation/Automation';
 @use 'Codex/Codex';
@@ -21,7 +24,6 @@
 @use 'Settings/Settings';
 @use 'websites_bookmark/websites_bookmark';
 
-@use 'views/HomeView';
 @use 'views/AboutView';
 @use 'views/Page_Not_Found_Page_Not_Found';
 @use 'views/Dashboard_DashboardView';

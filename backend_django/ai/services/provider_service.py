@@ -39,6 +39,14 @@ class ProviderService:
     def __init__(self, user):
         self.user = user
 
+    def invalidate(self, name):
+        """Invalidate user-scoped provider health and model caches after config changes."""
+        for key in (f"ai:health:{self.user.pk}:{name}", f"ai:models:{self.user.pk}:{name}"):
+            try:
+                cache.delete(key)
+            except Exception as exc:
+                logger.warning("AI provider cache invalidation failed operation=delete error_type=%s", type(exc).__name__)
+
     def provider(self, name):
         return get_ai_provider(name, user=self.user)
 

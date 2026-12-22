@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -406,3 +406,101 @@ class ChatIdempotencyRegressionTests(TestCase):
                 idempotency_key="in-flight-key",
             )
         self.assertEqual(raised.exception.category, "request_in_progress")
+
+
+class ProviderModelPersistenceRegressionTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            email="model-precedence@example.com", password="StrongPass123"
+        )
+
+    def test_global_preferred_model_survives_settings_reload(self):
+        from ai.models import AISettings
+        from ai.services.core import AIService
+        from ai.api.serializers.settings import AISettingsSerializer
+
+        settings_obj = AIService(self.user).get_settings()
+        serializer = AISettingsSerializer(
+            settings_obj, data={"preferred_provider": "ollama", "preferred_model": "qwen2.5:7b"}, partial=True
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.assertEqual(AIService(self.user).get_settings().preferred_model, "qwen2.5:7b")
+        self.assertEqual(AISettings.objects.get(user=self.user).preferred_model, "qwen2.5:7b")
+
+    def test_new_conversation_does_not_copy_global_model_to_another_provider(self):
+        from ai.models import AIProviderCredential, AISettings
+        from ai.services.core import AIService
+
+        AISettings.objects.create(user=self.user, preferred_provider="openai", preferred_model="gpt-4.1")
+        credential = AIProviderCredential.objects.create(
+            user=self.user, provider="ollama", metadata={"model": "qwen2.5:7b"}
+        )
+        conversation = AIService(self.user).create_conversation(provider="ollama")
+        self.assertEqual(conversation.model, "qwen2.5:7b")
+        self.assertEqual(AISettings.objects.get(user=self.user).preferred_model, "gpt-4.1")
+
+    def test_provider_credential_model_update_does_not_change_global_preference(self):
+        from ai.models import AIProviderCredential, AISettings
+        from ai.api.serializers import AIProviderCredentialSerializer
+
+        settings_obj = AISettings.objects.create(
+            user=self.user, preferred_provider="openai", preferred_model="gpt-4.1"
+        )
+        request = SimpleNamespace(user=self.user)
+        serializer = AIProviderCredentialSerializer(
+            data={"provider": "openai", "model": "gpt-4o-mini"},
+            context={"request": request},
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        credential = serializer.save()
+        settings_obj.refresh_from_db()
+        self.assertEqual(credential.metadata["model"], "gpt-4o-mini")
+        self.assertEqual(settings_obj.preferred_model, "gpt-4.1")
+
+    def test_credential_service_empty_update_preserves_secret_and_metadata(self):
+        from ai.models import AIProviderCredential
+        from ai.services.credential_service import CredentialService
+
+        credential = AIProviderCredential.objects.create(
+            user=self.user, provider="openai", metadata={"model": "gpt-4.1", "priority": 4}
+        )
+        credential.set_api_key("persisted-secret")
+        credential.save(update_fields=["encrypted_api_key", "updated_at"])
+        updated = CredentialService(self.user).save("openai", api_key="", metadata={"enabled": False})
+        self.assertEqual(updated.get_api_key(), "persisted-secret")
+        self.assertEqual(updated.metadata["model"], "gpt-4.1")
+        self.assertEqual(updated.metadata["priority"], 4)
+        self.assertFalse(updated.metadata["enabled"])
+
+
+class OllamaDiagnosticRegressionTests(TestCase):
+    def test_reachable_ollama_without_models_is_reported_separately(self):
+        from types import SimpleNamespace
+        from rest_framework.test import APIRequestFactory, force_authenticate
+        from ai.api.views.ai_views import AIProviderTestView
+
+        provider = SimpleNamespace(default_model="gemma3:4b", list_models=lambda: [], generate=Mock())
+        user = get_user_model().objects.create_user(
+            email="ollama-diagnostic@example.com", password="StrongPass123"
+        )
+        request = APIRequestFactory().post("/api/ai/providers/ollama/test/", {"model": "gemma3:4b"}, format="json")
+        force_authenticate(request, user=user)
+        with patch("ai.api.views.ai_views.get_ai_provider", return_value=provider):
+            response = AIProviderTestView.as_view()(request, provider="ollama")
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.data["error_code"], "no_models_installed")
+        self.assertTrue(response.data["service_reachable"])
+        provider.generate.assert_not_called()
+
+
+class OllamaHealthReadinessTests(SimpleTestCase):
+    def test_daemon_reachable_without_models_is_not_marked_fully_healthy(self):
+        from ai.providers.ollama import OllamaProvider
+        provider = OllamaProvider.__new__(OllamaProvider)
+        provider.list_models = Mock(return_value=[])
+        result = provider.health_check()
+        self.assertTrue(result["service_reachable"])
+        self.assertFalse(result["healthy"])
+        self.assertEqual(result["models_installed"], 0)
+        self.assertEqual(result["error_code"], "no_models_installed")
