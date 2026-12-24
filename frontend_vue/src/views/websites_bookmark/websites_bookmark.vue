@@ -1,11 +1,15 @@
 <template>
   <main class="websites-bookmark-page" dir="rtl">
-    <WebsitesBookmark />
+    <WebsitesBookmark
+      :initial-category="routeCategory"
+      :initial-folder="routeFolder"
+      :initial-tag="routeTag"
+    />
   </main>
 </template>
 
 <script setup>
-import { onMounted, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import WebsitesBookmark from '@/components/websites_bookmark/websites_bookmark.vue'
 import { useWebsitesBookmarkStore } from '@/stores/websites_bookmark/websites_bookmark'
@@ -13,17 +17,32 @@ import { useWebsitesBookmarkStore } from '@/stores/websites_bookmark/websites_bo
 const route = useRoute()
 const store = useWebsitesBookmarkStore()
 
-onMounted(() => {
-  if (typeof route.query.search === 'string') {
-    store.filters.search = route.query.search
-  }
-  store.fetchBookmarks().catch(() => {})
+const normalizeQueryValue = (value) => (typeof value === 'string' ? value.trim() : '')
+
+const routeCategory = computed(() => normalizeQueryValue(route.query.category))
+const routeFolder = computed(() => normalizeQueryValue(route.query.folder))
+const routeTag = computed(() => normalizeQueryValue(route.query.tag))
+
+const syncFiltersFromRoute = () => {
+  store.filters.search = normalizeQueryValue(route.query.search)
+  store.filters.category = routeCategory.value
+  store.filters.folder = routeFolder.value
+  store.filters.tag = routeTag.value
+}
+
+onMounted(async () => {
+  syncFiltersFromRoute()
+  await Promise.allSettled([
+    store.fetchBookmarks(),
+    typeof store.fetchFacets === 'function' ? store.fetchFacets() : Promise.resolve(),
+  ])
 })
 
 watch(
-  () => route.query.search,
-  (search) => {
-    store.filters.search = typeof search === 'string' ? search : ''
+  () => [route.query.search, route.query.category, route.query.folder, route.query.tag],
+  () => {
+    syncFiltersFromRoute()
+    store.fetchBookmarks().catch(() => {})
   },
 )
 </script>

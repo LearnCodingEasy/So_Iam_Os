@@ -7,7 +7,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from websites_bookmark.api.serializers import (
-    BookmarkFilterSerializer,
     BookmarkMetadataSerializer,
     BookmarkReorderSerializer,
     BookmarkSiteSerializer,
@@ -16,6 +15,9 @@ from websites_bookmark.models import BookmarkSite
 from websites_bookmark.services import (
     create_bookmark,
     delete_bookmark,
+    get_bookmark_facets,
+    get_similar_bookmarks,
+    record_bookmark_visit,
     reorder_bookmarks,
     update_bookmark,
     visible_bookmarks,
@@ -28,7 +30,7 @@ def raise_api_validation_error(exc):
 
 
 class BookmarkOwnerPermission(permissions.BasePermission):
-    """السماح بالقراءة للروابط المشتركة، والكتابة لمالك الرابط فقط."""
+    """السماح بالقراءة للروابط المرئية، والكتابة لمالك الرابط فقط."""
 
     def has_object_permission(self, request, view, obj):
         if request.method in permissions.SAFE_METHODS:
@@ -43,23 +45,29 @@ class BookmarkOwnerPermission(permissions.BasePermission):
 
 def _apply_filters(queryset, request):
     """Apply filter query parameters to queryset."""
-    search = request.query_params.get("search", "")
-    category = request.query_params.get("category", "")
-    tag = request.query_params.get("tag", "")
-    folder = request.query_params.get("folder", "")
+    search = (request.query_params.get("search") or "").strip()
+    category = (request.query_params.get("category") or "").strip()
+    tag = (request.query_params.get("tag") or "").strip().lower()
+    folder = (request.query_params.get("folder") or "").strip()
+    link_kind = (request.query_params.get("link_kind") or "").strip()
     is_favorite = request.query_params.get("is_favorite")
     is_archived = request.query_params.get("is_archived")
 
     if search:
         queryset = queryset.filter(
-            Q(title__icontains=search) | Q(url__icontains=search) | Q(notes__icontains=search)
+            Q(title__icontains=search)
+            | Q(url__icontains=search)
+            | Q(notes__icontains=search)
+            | Q(category__icontains=search)
         )
     if category:
         queryset = queryset.filter(category__iexact=category)
     if tag:
-        queryset = queryset.filter(tags__icontains=tag)
+        queryset = queryset.filter(tags__contains=[tag])
     if folder:
         queryset = queryset.filter(folder__iexact=folder)
+    if link_kind in ("module", "external"):
+        queryset = queryset.filter(link_kind=link_kind)
     if is_favorite is not None:
         is_fav = is_favorite.lower() in ("true", "1", "yes")
         queryset = queryset.filter(is_favorite=is_fav)
@@ -96,14 +104,7 @@ class BookmarkSiteDetailView(generics.RetrieveUpdateDestroyAPIView):
     ]
 
     def get_queryset(self):
-        user = self.request.user
-        if user and user.is_authenticated:
-            # Authenticated users can see all bookmarks (permission class handles authorization)
-            queryset = BookmarkSite.objects.all()
-        else:
-            # Anonymous users only see shared bookmarks
-            queryset = visible_bookmarks(user)
-        return _apply_filters(queryset, self.request)
+        return visible_bookmarks(self.request.user)
 
     def perform_update(self, serializer):
         try:
@@ -160,5 +161,45 @@ class BookmarkReorderView(APIView):
         return Response(BookmarkSiteSerializer(bookmarks, many=True).data)
 
 
-# للاستخدام إن احتجت اسمًا صريحًا للحالة الفارغة في clients.
+class BookmarkFacetsView(APIView):
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def get(self, request):
+        return Response(get_bookmark_facets(request.user))
+
+
+class BookmarkSimilarView(APIView):
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def get(self, request, pk):
+        bookmark = get_object_or_404(visible_bookmarks(request.user), pk=pk)
+        limit_raw = request.query_params.get("limit", "6")
+        try:
+            limit = max(1, min(int(limit_raw), 20))
+        except ValueError:
+            limit = 6
+
+        payload = get_similar_bookmarks(
+            bookmark=bookmark,
+            user=request.user,
+            limit=limit,
+        )
+        return Response(payload)
+
+
+class BookmarkVisitView(APIView):
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def post(self, request, pk):
+        bookmark = get_object_or_404(visible_bookmarks(request.user), pk=pk)
+        updated = record_bookmark_visit(bookmark=bookmark)
+        return Response(
+            {
+                "id": updated.id,
+                "visit_count": updated.visit_count,
+                "last_visited_at": updated.last_visited_at,
+            }
+        )
+
+
 EMPTY_RESPONSE_STATUS = status.HTTP_200_OK

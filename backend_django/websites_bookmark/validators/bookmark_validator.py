@@ -18,11 +18,13 @@ def validate_bookmark_url(url, link_kind):
 
     if url != url.strip():
         raise ValidationError(
-            "يجب ألا يحتوي الرابط على مسافات في بدايته أو نهايته.")
+            "يجب ألا يحتوي الرابط على مسافات في بدايته أو نهايته."
+        )
 
     if any(ord(char) < 32 or char.isspace() for char in url):
         raise ValidationError(
-            "الرابط يحتوي على مسافات أو محارف غير مسموح بها.")
+            "الرابط يحتوي على مسافات أو محارف غير مسموح بها."
+        )
 
     if "\\" in url:
         raise ValidationError("الرابط يحتوي على محرف غير مسموح به.")
@@ -48,7 +50,6 @@ def validate_bookmark_url(url, link_kind):
 
     try:
         parsed = urlsplit(url)
-        # الوصول إلى port يكشف أرقام المنافذ غير الصالحة.
         _ = parsed.port
     except ValueError as exc:
         raise ValidationError("صيغة الرابط الخارجي غير صالحة.") from exc
@@ -86,3 +87,43 @@ def validate_bookmark_url(url, link_kind):
         for label in labels
     ):
         raise ValidationError("الرابط الخارجي يجب أن يحتوي على نطاق صالح.")
+
+
+def validate_alternatives(alternatives):
+    """Validate and normalize a list of alternative/similar site entries."""
+    if alternatives is None:
+        return []
+
+    if not isinstance(alternatives, list):
+        raise ValidationError("يجب أن تكون البدائل قائمة.")
+
+    normalized = []
+    seen_urls = set()
+
+    for item in alternatives:
+        if not isinstance(item, dict):
+            raise ValidationError(
+                "كل بديل يجب أن يكون كائنًا يحتوي على title و url.")
+
+        title = (item.get("title") or "").strip()
+        url = (item.get("url") or "").strip()
+        reason = (item.get("reason") or "").strip()
+
+        if not title:
+            raise ValidationError("اسم الموقع البديل مطلوب.")
+
+        validate_bookmark_url(url, "external")
+
+        if url in seen_urls:
+            continue
+        seen_urls.add(url)
+
+        normalized.append(
+            {
+                "title": title[:160],
+                "url": url[:2048],
+                "reason": reason[:300],
+            }
+        )
+
+    return normalized

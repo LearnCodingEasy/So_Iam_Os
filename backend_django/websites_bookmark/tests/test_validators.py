@@ -1,7 +1,10 @@
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 
-from websites_bookmark.validators import validate_bookmark_url
+from websites_bookmark.validators import (
+    validate_alternatives,
+    validate_bookmark_url,
+)
 
 
 class BookmarkURLValidatorTests(SimpleTestCase):
@@ -30,3 +33,24 @@ class BookmarkURLValidatorTests(SimpleTestCase):
     def test_rejects_non_http_external_scheme(self):
         with self.assertRaises(ValidationError):
             validate_bookmark_url("ftp://example.com/file", "external")
+
+    def test_validate_alternatives_normalizes_and_deduplicates(self):
+        items = [
+            {
+                "title": " بديل أول ",
+                "url": "https://alt1.example.com",
+                "reason": "أسرع",
+            },
+            {
+                "title": "مكرر",
+                "url": "https://alt1.example.com",
+                "reason": "تكرار",
+            },
+        ]
+        result = validate_alternatives(items)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["title"], "بديل أول")
+
+    def test_validate_alternatives_rejects_invalid_url(self):
+        with self.assertRaises(ValidationError):
+            validate_alternatives([{"title": "سيئ", "url": "/internal/"}])

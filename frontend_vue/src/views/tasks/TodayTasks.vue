@@ -1,143 +1,69 @@
 <template>
-  <div class="workspace-page">
-    <header class="workspace-header">
-      <div>
-        <span class="eyebrow">Execution</span>
-        <h1>Today's Tasks</h1>
-        <p>كل ما تحتاج تنفذه اليوم في مكان واحد.</p>
+  <div class="workspace-page p-4 md:p-6 space-y-5">
+    <TodayHeader
+      :generating="generating"
+      :loading="loading"
+      @generate="generate"
+      @create="openCreate"
+    />
+
+    <section class="task-layout grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <div class="xl:col-span-9">
+        <TodayTasksListCard
+          v-model:search="search"
+          v-model:status-filter="statusFilter"
+          v-model:priority-filter="priorityFilter"
+          v-model:sort-by="sortBy"
+          :tasks="visibleTasks"
+          :total-count="tasks.length"
+          :loading="loading"
+          :busy-task-id="busyTaskId"
+          @complete="finish"
+          @start="startTask"
+          @reopen="reopen"
+          @postpone="openPostpone"
+          @edit="editTask"
+          @delete="removeTask"
+        />
       </div>
-      <div class="header-actions">
-        <button class="primary-btn" :disabled="generating" @click="generate">
-          {{ generating ? 'جارٍ التوليد…' : '✦ Generate AI Tasks' }}</button
-        ><button class="primary-btn" @click="openCreate">＋ مهمة جديدة</button>
+
+      <div class="xl:col-span-3">
+        <TodaySummaryAside
+          :completion="completion"
+          :completed="completed"
+          :in-progress="inProgressCount"
+          :remaining="remainingCount"
+          :estimated-minutes="estimated"
+        />
       </div>
-    </header>
-    <div v-if="error" class="alert error">{{ error }}</div>
-    <div v-if="success" class="alert success">{{ success }}</div>
-    <section class="task-layout">
-      <div class="content-card">
-        <div class="task-toolbar">
-          <strong>{{ tasks.length }} مهام اليوم</strong
-          ><select v-model="filter">
-            <option value="all">الكل</option>
-            <option value="pending">Pending</option>
-            <option value="in_progress">In Progress</option>
-            <option value="completed">Completed</option>
-            <option value="postponed">Postponed</option>
-          </select>
-        </div>
-        <div v-if="loading" class="loading">جاري التحميل...</div>
-        <div v-else-if="tasks.length === 0 && !error" class="empty">
-          مفيش مهام لليوم. ممتاز! أو أنشئ مهمة جديدة.
-        </div>
-        <div v-else class="task-list">
-          <article
-            v-for="task in visibleTasks"
-            :key="task.id"
-            class="task-row"
-            :class="task.status"
-          >
-            <button
-              class="check"
-              :disabled="task.status === 'completed' || busyTaskId === task.id"
-              @click="finish(task)"
-            >
-              {{ task.status === 'completed' ? '✓' : '○' }}
-            </button>
-            <div class="task-body">
-              <div class="task-title">
-                <h3>{{ task.title }}</h3>
-                <span class="pill">{{ task.priority_display || task.priority }}</span>
-              </div>
-              <p>{{ task.description || 'بدون وصف' }}</p>
-              <div class="task-meta">
-                <span v-if="task.scheduled_start">🕒 {{ task.scheduled_start }}</span
-                ><span>⏱ {{ task.estimated_minutes || 0 }}m</span
-                ><span v-if="task.overdue" class="overdue">متأخرة</span>
-              </div>
-            </div>
-            <div class="task-actions">
-              <button
-                v-if="task.status === 'completed'"
-                :disabled="busyTaskId === task.id"
-                @click="reopen(task)"
-              >
-                إعادة فتح</button
-              ><button v-else :disabled="busyTaskId === task.id" @click="openPostpone(task)">
-                تأجيل</button
-              ><button :disabled="busyTaskId === task.id" @click="editTask(task)">تعديل</button
-              ><button class="danger" :disabled="busyTaskId === task.id" @click="removeTask(task)">
-                حذف
-              </button>
-            </div>
-          </article>
-        </div>
-      </div>
-      <aside class="content-card summary">
-        <h2>ملخص اليوم</h2>
-        <div class="ring">
-          <strong>{{ completion }}%</strong><span>إنجاز</span>
-        </div>
-        <div class="summary-line">
-          <span>Completed</span><strong>{{ completed }}</strong>
-        </div>
-        <div class="summary-line">
-          <span>Remaining</span><strong>{{ Math.max(tasks.length - completed, 0) }}</strong>
-        </div>
-        <div class="summary-line">
-          <span>Estimated</span><strong>{{ estimated }}m</strong>
-        </div>
-      </aside>
     </section>
-    <div v-if="dialog" class="modal-backdrop" @click.self="dialog = false">
-      <form class="modal-card" @submit.prevent="save">
-        <div class="modal-head">
-          <h2>{{ editing ? 'تعديل المهمة' : 'مهمة جديدة' }}</h2>
-          <button type="button" @click="dialog = false">×</button>
-        </div>
-        <label>العنوان<input v-model.trim="form.title" required /></label
-        ><label>الوصف<textarea v-model="form.description" rows="3"></textarea></label>
-        <div class="form-grid">
-          <label>التاريخ<input v-model="form.scheduled_date" type="date" required /></label
-          ><label>وقت البداية<input v-model="form.scheduled_start" type="time" /></label
-          ><label
-            >الأولوية<select v-model="form.priority">
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="critical">Critical</option>
-            </select></label
-          ><label
-            >الحالة<select v-model="form.status">
-              <option value="pending">Pending</option>
-              <option value="in_progress">In Progress</option>
-              <option value="postponed">Postponed</option>
-              <option value="cancelled">Cancelled</option>
-            </select></label
-          ><label
-            >المدة المتوقعة<input v-model.number="form.estimated_minutes" type="number" min="0"
-          /></label>
-        </div>
-        <div class="modal-actions">
-          <button type="button" @click="dialog = false">إلغاء</button
-          ><button class="primary-btn">حفظ</button>
-        </div>
-      </form>
-    </div>
-    <div v-if="postponeDialog" class="modal-backdrop" @click.self="postponeDialog = false">
-      <form class="modal-card small" @submit.prevent="postpone">
-        <h2>تأجيل المهمة</h2>
-        <label>اليوم الجديد<input v-model="postponeDate" type="date" required /></label>
-        <div class="modal-actions">
-          <button type="button" @click="postponeDialog = false">إلغاء</button
-          ><button class="primary-btn">تأجيل</button>
-        </div>
-      </form>
-    </div>
+
+    <TaskFormModal
+      v-model:visible="dialog"
+      :editing-id="editing"
+      :form="form"
+      :saving="saving"
+      @submit="save"
+    />
+
+    <PostponeTaskModal
+      v-model:visible="postponeDialog"
+      v-model:date="postponeDate"
+      :saving="busyTaskId !== null"
+      @quick-date="applyQuickPostpone"
+      @submit="postpone"
+    />
   </div>
 </template>
+
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import TodayHeader from '@/components/tasks/today/TodayHeader.vue'
+import TodayTasksListCard from '@/components/tasks/today/TodayTasksListCard.vue'
+import TodaySummaryAside from '@/components/tasks/today/TodaySummaryAside.vue'
+import TaskFormModal from '@/components/tasks/today/TaskFormModal.vue'
+import PostponeTaskModal from '@/components/tasks/today/PostponeTaskModal.vue'
+import { toastNotify } from '@/services/Shared/toastService'
 import {
   completeTask,
   createTask,
@@ -148,159 +74,238 @@ import {
   generateTodayTasks,
   reopenTask,
 } from '@/services/Tasks/tasks'
-const tasks = ref([]),
-  loading = ref(false),
-  dialog = ref(false),
-  postponeDialog = ref(false),
-  editing = ref(null),
-  postponing = ref(null),
-  filter = ref('all'),
-  error = ref(''),
-  success = ref(''),
-  postponeDate = ref(''),
-  busyTaskId = ref(null),
-  generating = ref(false)
+
+const toLocalDateKey = (offsetDays = 0) => {
+  const d = new Date()
+  d.setDate(d.getDate() + offsetDays)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+const tasks = ref([])
+const loading = ref(false)
+const saving = ref(false)
+const dialog = ref(false)
+const postponeDialog = ref(false)
+const editing = ref(null)
+const postponing = ref(null)
+const search = ref('')
+const statusFilter = ref('all')
+const priorityFilter = ref('all')
+const sortBy = ref('time')
+const postponeDate = ref('')
+const busyTaskId = ref(null)
+const generating = ref(false)
+let reloadTimer = null
+
 const form = reactive({
   title: '',
   description: '',
-  scheduled_date: new Date().toISOString().slice(0, 10),
+  scheduled_date: toLocalDateKey(0),
   scheduled_start: '',
   priority: 'medium',
   status: 'pending',
   estimated_minutes: 0,
 })
-const completed = computed(() => tasks.value.filter((t) => t.status === 'completed').length),
-  completion = computed(() =>
-    tasks.value.length ? Math.round((completed.value / tasks.value.length) * 100) : 0,
-  ),
-  estimated = computed(() => tasks.value.reduce((a, t) => a + Number(t.estimated_minutes || 0), 0)),
-  visibleTasks = computed(() =>
-    filter.value === 'all' ? tasks.value : tasks.value.filter((t) => t.status === filter.value),
-  )
-const generate = async () => {
-  if (generating.value) return
-  generating.value = true
-  error.value = ''
-  try {
-    await generateTodayTasks({ async: true })
-    success.value = 'تم إرسال توليد المهام إلى الخلفية.'
-    setTimeout(load, 1500)
-  } catch (e) {
-    error.value = e.response?.data?.detail || 'تعذر توليد المهام.'
-  } finally {
-    generating.value = false
-  }
-}
+
+const priorityRank = { critical: 4, high: 3, medium: 2, low: 1 }
+
+const completed = computed(() => tasks.value.filter((t) => t.status === 'completed').length)
+const inProgressCount = computed(() => tasks.value.filter((t) => t.status === 'in_progress').length)
+const remainingCount = computed(() => Math.max(tasks.value.length - completed.value, 0))
+const completion = computed(() =>
+  tasks.value.length ? Math.round((completed.value / tasks.value.length) * 100) : 0,
+)
+const estimated = computed(() =>
+  tasks.value.reduce((acc, t) => acc + Number(t.estimated_minutes || 0), 0),
+)
+
+const visibleTasks = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  const filtered = tasks.value.filter((t) => {
+    const matchesStatus = statusFilter.value === 'all' || t.status === statusFilter.value
+    const matchesPriority = priorityFilter.value === 'all' || t.priority === priorityFilter.value
+    const matchesQuery =
+      !q ||
+      String(t.title || '')
+        .toLowerCase()
+        .includes(q) ||
+      String(t.description || '')
+        .toLowerCase()
+        .includes(q)
+    return matchesStatus && matchesPriority && matchesQuery
+  })
+
+  return [...filtered].sort((a, b) => {
+    if (sortBy.value === 'priority') {
+      return (priorityRank[b.priority] || 0) - (priorityRank[a.priority] || 0)
+    }
+    if (sortBy.value === 'duration') {
+      return Number(b.estimated_minutes || 0) - Number(a.estimated_minutes || 0)
+    }
+    return String(a.scheduled_start || '99:99').localeCompare(String(b.scheduled_start || '99:99'))
+  })
+})
+
 const load = async () => {
   loading.value = true
-  error.value = ''
   try {
-    tasks.value = await listTodayTasks()
+    const response = await listTodayTasks()
+    tasks.value = Array.isArray(response) ? response : response?.results || response?.data || []
   } catch (e) {
-    error.value = e.response?.data?.detail || 'تعذر تحميل المهام.'
+    toastNotify.error('تعذر التحميل', e?.response?.data?.detail || 'تعذر تحميل المهام.')
   } finally {
     loading.value = false
   }
 }
+
+const generate = async () => {
+  if (generating.value) return
+  generating.value = true
+  try {
+    await generateTodayTasks({ async: true })
+    toastNotify.info('قيد التوليد', 'تم إرسال توليد المهام إلى الخلفية.')
+    if (reloadTimer) clearTimeout(reloadTimer)
+    reloadTimer = setTimeout(load, 1500)
+  } catch (e) {
+    toastNotify.error('تعذر التوليد', e?.response?.data?.detail || 'تعذر توليد المهام.')
+  } finally {
+    generating.value = false
+  }
+}
+
 const reset = () =>
   Object.assign(form, {
     title: '',
     description: '',
-    scheduled_date: new Date().toISOString().slice(0, 10),
+    scheduled_date: toLocalDateKey(0),
     scheduled_start: '',
     priority: 'medium',
     status: 'pending',
     estimated_minutes: 0,
   })
+
 const openCreate = () => {
   editing.value = null
   reset()
   dialog.value = true
 }
+
 const editTask = (t) => {
   editing.value = t.id
   Object.assign(form, {
     title: t.title,
-    description: t.description,
-    scheduled_date: t.scheduled_date,
+    description: t.description || '',
+    scheduled_date: t.scheduled_date || toLocalDateKey(0),
     scheduled_start: t.scheduled_start || '',
-    priority: t.priority,
-    status: t.status,
+    priority: t.priority || 'medium',
+    status: t.status || 'pending',
     estimated_minutes: t.estimated_minutes || 0,
   })
   dialog.value = true
 }
+
 const save = async () => {
-  error.value = ''
+  saving.value = true
   try {
     const payload = { ...form, scheduled_start: form.scheduled_start || null }
-    editing.value ? await updateTask(editing.value, payload) : await createTask(payload)
+    if (editing.value) await updateTask(editing.value, payload)
+    else await createTask(payload)
     dialog.value = false
-    success.value = 'تم حفظ المهمة.'
+    toastNotify.success('تم الحفظ', 'تم حفظ المهمة بنجاح.')
     await load()
   } catch (e) {
-    error.value = e.response?.data?.detail || 'تعذر حفظ المهمة.'
+    toastNotify.error('تعذر الحفظ', e?.response?.data?.detail || 'تعذر حفظ المهمة.')
+  } finally {
+    saving.value = false
   }
 }
+
+const startTask = async (t) => {
+  if (busyTaskId.value !== null) return
+  busyTaskId.value = t.id
+  try {
+    await updateTask(t.id, { status: 'in_progress' })
+    toastNotify.info('بدأ التنفيذ', `تم بدء المهمة "${t.title}".`)
+    await load()
+  } catch (e) {
+    toastNotify.error('تعذر البدء', e?.response?.data?.detail || 'تعذر تحديث حالة المهمة.')
+  } finally {
+    busyTaskId.value = null
+  }
+}
+
 const finish = async (t) => {
   if (busyTaskId.value !== null) return
   busyTaskId.value = t.id
-  error.value = ''
   try {
     await completeTask(t.id, t.actual_minutes || t.estimated_minutes || 0)
-    success.value = 'تم إكمال المهمة.'
+    toastNotify.success('تم الإكمال', 'تم إكمال المهمة بنجاح.')
     await load()
   } catch (e) {
-    error.value = e.response?.data?.detail || 'تعذر إكمال المهمة.'
+    toastNotify.error('تعذر الإكمال', e?.response?.data?.detail || 'تعذر إكمال المهمة.')
   } finally {
     busyTaskId.value = null
   }
 }
+
 const reopen = async (task) => {
   if (busyTaskId.value !== null) return
   busyTaskId.value = task.id
-  error.value = ''
   try {
     await reopenTask(task.id)
-    success.value = 'تمت إعادة فتح المهمة.'
+    toastNotify.success('تمت إعادة الفتح', 'تمت إعادة فتح المهمة.')
     await load()
   } catch (e) {
-    error.value = e.response?.data?.detail || 'تعذر إعادة فتح المهمة.'
+    toastNotify.error('تعذر إعادة الفتح', e?.response?.data?.detail || 'تعذر إعادة فتح المهمة.')
   } finally {
     busyTaskId.value = null
   }
 }
+
 const openPostpone = (t) => {
   postponing.value = t.id
-  postponeDate.value = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+  postponeDate.value = toLocalDateKey(1)
   postponeDialog.value = true
 }
+
+const applyQuickPostpone = (days) => {
+  postponeDate.value = toLocalDateKey(days)
+}
+
 const postpone = async () => {
-  busyTaskId.value = postponing.value
-  error.value = ''
+  if (!postponing.value || !postponeDate.value) return
+  const targetId = postponing.value
+  busyTaskId.value = targetId
   try {
-    await postponeTask(postponing.value, postponeDate.value)
+    await postponeTask(targetId, postponeDate.value)
     postponeDialog.value = false
-    success.value = 'تم تأجيل المهمة.'
+    toastNotify.success('تم التأجيل', 'تم تأجيل المهمة بنجاح.')
     await load()
   } catch (e) {
-    error.value = e.response?.data?.detail || 'تعذر تأجيل المهمة.'
+    toastNotify.error('تعذر التأجيل', e?.response?.data?.detail || 'تعذر تأجيل المهمة.')
   } finally {
     busyTaskId.value = null
   }
 }
+
 const removeTask = async (t) => {
   if (busyTaskId.value !== null) return
   if (!window.confirm(`حذف المهمة "${t.title}"؟`)) return
   busyTaskId.value = t.id
   try {
     await deleteTask(t.id)
+    toastNotify.success('تم الحذف', 'تم حذف المهمة.')
     await load()
   } catch (e) {
-    error.value = e.response?.data?.detail || 'تعذر حذف المهمة.'
+    toastNotify.error('تعذر الحذف', e?.response?.data?.detail || 'تعذر حذف المهمة.')
   } finally {
     busyTaskId.value = null
   }
 }
+
 onMounted(load)
+onUnmounted(() => {
+  if (reloadTimer) clearTimeout(reloadTimer)
+})
 </script>
