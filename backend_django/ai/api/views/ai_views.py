@@ -65,6 +65,16 @@ class AIChatView(APIView):
                 if error_code in {"request_in_progress", "previous_attempt_failed", "idempotency_result_unavailable"}
                 else provider_failure_http_status(exc)
             )
+            logger.warning(
+                "[bold yellow]AI Chat AIError[/] user=%s provider=%s model=%s code=%s status=%s retryable=%s err=%s",
+                request.user.pk,
+                data.get("provider") or "auto",
+                data.get("model") or "default",
+                error_code,
+                getattr(exc, "status_code", None),
+                bool(getattr(exc, "retryable", False)),
+                str(exc),
+            )
             return Response({
                 "success": False,
                 "error": str(exc),
@@ -680,6 +690,11 @@ class AILearningPlanPreviewView(APIView):
                 model=request.data.get("model") or AIService(request.user).get_settings().preferred_model, user=request.user,
             )
         except Exception as exc:
+            logger.exception(
+                "[bold red]AI Learning Plan Preview failed[/] user=%s provider=%s",
+                request.user.pk,
+                request.data.get("provider") or "default",
+            )
             return Response({"success": False, "error": str(exc)}, status=502)
         return Response({"success": True, "plan": plan})
 
@@ -840,6 +855,14 @@ class AITopicChatView(APIView):
         except AIError as exc:
             if created_conversation:
                 conversation.delete()
+            logger.warning(
+                "[bold yellow]AI Topic Chat AIError[/] user=%s topic=%s provider=%s model=%s err=%s",
+                request.user.pk,
+                topic.pk,
+                provider_name,
+                model or "default",
+                str(exc),
+            )
             return Response(
                 {"success": False, "code": "ai_provider_unavailable",
                     "error": str(exc)},
@@ -1024,7 +1047,8 @@ class AIChatStreamView(APIView):
                         provider=selected_provider or "",
                         model=selected_model,
                         task_type=data.get("task_type", "chat"),
-                        metadata={"requested_provider": selected_provider or "", "source_app": "ai", "source_action": "chat_stream", "explicit_provider_override": bool(data.get("provider")), "use_task_routing": bool(data.get("use_task_routing", False))},
+                        metadata={"requested_provider": selected_provider or "", "source_app": "ai", "source_action": "chat_stream", "explicit_provider_override": bool(
+                            data.get("provider")), "use_task_routing": bool(data.get("use_task_routing", False))},
                         idempotency_key=idempotency_key,
                     )
                 except Exception:
@@ -1132,7 +1156,13 @@ class AIChatStreamView(APIView):
                 raise
             except Exception as exc:
                 logger.exception(
-                    "AI streaming failed for user=%s", request.user.pk)
+                    "[bold red]AI Streaming failed[/] user=%s provider=%s model=%s code=%s err=%s",
+                    request.user.pk,
+                    actual_provider,
+                    actual_model,
+                    getattr(exc, "category", "stream_error"),
+                    str(exc),
+                )
                 if execution is not None:
                     try:
                         ExecutionService.finish(

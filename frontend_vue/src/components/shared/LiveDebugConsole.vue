@@ -177,8 +177,19 @@ const addLog = (entry) => {
     searchableText:
       `${entry.message || ''} ${normalizedSource} ${formattedPayload || ''}`.toLowerCase(),
     isBackend:
-  entry.payload?.type === 'log' ||
-  ['AI', 'DJANGO', 'SQL', 'CELERY', 'BACKEND', 'AGENTS', 'AUTOMATION', 'CORE', 'TASKS', 'PROJECTS'].includes(normalizedSource),,
+      entry.payload?.type === 'log' ||
+      [
+        'AI',
+        'DJANGO',
+        'SQL',
+        'CELERY',
+        'BACKEND',
+        'AGENTS',
+        'AUTOMATION',
+        'CORE',
+        'TASKS',
+        'PROJECTS',
+      ].includes(normalizedSource),
   }
 
   logs.value.push(newEntry)
