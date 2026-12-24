@@ -553,8 +553,10 @@ async function send() {
   sending.value = true
   const question = prompt.value.trim()
   const userMessageId = `user-${Date.now()}`
-  const requestProvider = conversationSelection.value?.provider || selectedProvider.value
-  const requestModel = conversationSelection.value?.model || selectedModel.value
+  // The current controls are the user's active choice. A conversation's stored
+  // provider/model is historical metadata and must never override a new selection.
+  const requestProvider = selectedProvider.value
+  const requestModel = selectedModel.value
   const assistantMessage = {
     id: `assistant-${Date.now()}`,
     role: 'assistant',
@@ -634,8 +636,8 @@ async function generate() {
   try {
     const result = await previewLearningPlan({
       message: planPrompt.value,
-      provider: settings.value.preferred_provider,
-      model: settings.value.preferred_model,
+      provider: selectedProvider.value,
+      model: selectedModel.value,
     })
     plan.value = result.plan
     toastNotify.success('تمت المعاينة', 'تم إنشاء معاينة خطة التعلم.')
@@ -669,8 +671,8 @@ async function generateAsync() {
   try {
     const task = await startLearningPlanAsync({
       message: planPrompt.value,
-      provider: settings.value.preferred_provider,
-      model: settings.value.preferred_model,
+      provider: selectedProvider.value,
+      model: selectedModel.value,
     })
     toastNotify.info('بدأت المهمة', 'جاري توليد خطة التعلم في الخلفية...')
     await poll(task.task_id)

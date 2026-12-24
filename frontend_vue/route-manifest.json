@@ -1,0 +1,275 @@
+[
+  {
+    "path": "/",
+    "name": "home",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/About",
+    "name": "About",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/login",
+    "name": "login",
+    "requiresAuth": false,
+    "requiresGuest": true
+  },
+  {
+    "path": "/auth-callback",
+    "name": "AuthCallback",
+    "requiresAuth": false,
+    "requiresGuest": false
+  },
+  {
+    "path": "/profile/:id",
+    "name": "profile",
+    "requiresAuth": true,
+    "requiresGuest": false,
+    "env": "PLAYWRIGHT_PROFILE_ID"
+  },
+  {
+    "path": "/knowledge",
+    "name": "knowledge",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/learning",
+    "name": "learning",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/learning/topics/:topicId",
+    "name": "learning-topic",
+    "requiresAuth": true,
+    "requiresGuest": false,
+    "env": "PLAYWRIGHT_TOPIC_ID"
+  },
+  {
+    "path": "/goals",
+    "name": "goals",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/ideas",
+    "name": "ideas",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/tasks/today",
+    "name": "today-tasks",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/progress",
+    "name": "progress",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/jobs",
+    "name": "jobs",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/scraper",
+    "name": "scraper",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/tasks",
+    "name": "tasks",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/codex",
+    "name": "codex",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/projects",
+    "name": "projects",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/challenges",
+    "name": "challenges",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/finance",
+    "name": "finance",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/agents",
+    "name": "agents",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/ai-tools",
+    "name": "ai-tools-laboratory",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/analytics",
+    "name": "analytics",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/architecture",
+    "name": "architecture",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/crm",
+    "name": "crm",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/marketing",
+    "name": "marketing",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/revenue",
+    "name": "revenue",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/sales",
+    "name": "sales",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/memory",
+    "name": "memory",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/ai/agents",
+    "name": "ai-agents",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/social",
+    "name": "social",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/social/discover",
+    "name": "social-discover",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/social/messages",
+    "name": "social-messages",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/notifications",
+    "name": "notifications",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/system/frontend",
+    "name": "frontend-enhancements",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/settings",
+    "name": "settings",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/ai",
+    "name": "ai-chat",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/ai/control",
+    "name": "ai-control",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/dashboard",
+    "name": "dashboard",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/automation",
+    "name": "automation",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/automation_ProgramList",
+    "name": "automation_ProgramList",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/automation_programs_create",
+    "name": "automation_programs_create",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/automation/:id",
+    "name": "automation_programs_edit",
+    "requiresAuth": true,
+    "requiresGuest": false,
+    "env": "PLAYWRIGHT_AUTOMATION_ID"
+  },
+  {
+    "path": "/automation_TaskCreate",
+    "name": "automation_TaskCreate",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/automation_TaskEditor",
+    "name": "automation_TaskEditor",
+    "requiresAuth": true,
+    "requiresGuest": false
+  },
+  {
+    "path": "/websites-bookmark",
+    "name": "websites-bookmark",
+    "requiresAuth": true,
+    "requiresGuest": false
+  }
+]

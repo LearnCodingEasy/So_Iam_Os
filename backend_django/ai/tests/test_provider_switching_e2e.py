@@ -38,7 +38,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_POST(self):
-        payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        payload = json.loads(self.rfile.read(
+            int(self.headers.get("Content-Length", 0))) or b"{}")
         FakeProviders.hits.append((self.path, payload.get("model")))
         if self.path == "/api/chat":
             if FakeProviders.ollama == "500":
@@ -65,7 +66,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def free_port():
-    s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
 
 
 @override_settings(AI_RETRY_BACKOFF_SECONDS=0.05, AI_MAX_RETRIES_PER_PROVIDER=1,
@@ -81,13 +86,16 @@ class ProviderSwitchingE2E(APITestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.server.shutdown(); cls.server.server_close(); super().tearDownClass()
+        cls.server.shutdown()
+        cls.server.server_close()
+        super().tearDownClass()
 
     def setUp(self):
         FakeProviders.ollama, FakeProviders.openai = "ok", "ok"
         FakeProviders.ollama_models = {"gemma3:4b"}
         FakeProviders.hits = []
-        self.user = get_user_model().objects.create_user(email="e2e@example.com", password="StrongPass123")
+        self.user = get_user_model().objects.create_user(
+            email="e2e@example.com", password="StrongPass123")
         self.client.force_authenticate(self.user)
         self.settings_cm = override_settings(OLLAMA_BASE_URL=self.base, OLLAMA_MODEL="gemma3:4b",
                                              OPENAI_API_KEY="", AI_DEFAULT_PROVIDER="ollama")
@@ -97,7 +105,8 @@ class ProviderSwitchingE2E(APITestCase):
     def add_openai(self, priority=10):
         cred = AIProviderCredential(user=self.user, provider="openai",
                                     metadata={"base_url": self.base + "/v1", "priority": priority, "enabled": True})
-        cred.set_api_key("sk-test-key"); cred.save()
+        cred.set_api_key("sk-test-key")
+        cred.save()
 
     def chat(self, **extra):
         return self.client.post("/api/ai/chat/", {"message": "hello", **extra}, format="json")
@@ -118,7 +127,8 @@ class ProviderSwitchingE2E(APITestCase):
 
     def test_03_primary_recovers_after_fallback_in_same_conversation(self):
         self.add_openai()
-        AISettings.objects.update_or_create(user=self.user, defaults={"preferred_provider": "ollama"})
+        AISettings.objects.update_or_create(
+            user=self.user, defaults={"preferred_provider": "ollama"})
         FakeProviders.ollama = "500"
         first = self.chat()
         self.assertEqual(first.data["message"]["provider"], "openai")
@@ -139,11 +149,13 @@ class ProviderSwitchingE2E(APITestCase):
 
     def test_05_fallback_disabled_reports_primary_failure(self):
         self.add_openai()
-        AISettings.objects.update_or_create(user=self.user, defaults={"preferred_provider": "ollama", "fallback_enabled": False})
+        AISettings.objects.update_or_create(user=self.user, defaults={
+                                            "preferred_provider": "ollama", "fallback_enabled": False})
         FakeProviders.ollama = "500"
         r = self.chat()
         self.assertEqual(r.status_code, 502)
-        self.assertFalse(any(p == "/v1/chat/completions" for p, _ in FakeProviders.hits))
+        self.assertFalse(
+            any(p == "/v1/chat/completions" for p, _ in FakeProviders.hits))
 
     def test_06_connection_refused_primary_then_fallback(self):
         self.add_openai()
@@ -170,7 +182,8 @@ class ProviderSwitchingE2E(APITestCase):
 
     # ---- streaming endpoint (/api/ai/chat/stream/) shares the same selection rules
     def stream(self, **extra):
-        r = self.client.post("/api/ai/chat/stream/", {"message": "hello", **extra}, format="json")
+        r = self.client.post("/api/ai/chat/stream/",
+                             {"message": "hello", **extra}, format="json")
         body = ""
         if hasattr(r, "streaming_content"):
             content = r.streaming_content
@@ -189,13 +202,68 @@ class ProviderSwitchingE2E(APITestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("hi from ollama", body)
 
+    def test_11_explicit_cloud_selection_wins_when_task_routing_enabled(self):
+        self.add_openai()
+        AISettings.objects.update_or_create(user=self.user, defaults={
+            "preferred_provider": "ollama",
+            "task_routing_policies": {
+                "chat": {
+                    "enabled": True,
+                    "primary_provider": "ollama",
+                    "allowed_providers": ["ollama", "openai"],
+                    "model_overrides": {"openai": "policy-model"},
+                    "fallback_providers": [],
+                }
+            },
+        })
+        r = self.chat(
+            provider="openai",
+            model="gpt-4o-mini",
+            use_task_routing=True,
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data["message"]["provider"], "openai")
+        self.assertEqual(r.data["message"]["model"], "gpt-4o-mini")
+        self.assertIn(("/v1/chat/completions", "gpt-4o-mini"),
+                      FakeProviders.hits)
+        self.assertFalse(
+            any(path == "/api/chat" for path, _ in FakeProviders.hits))
+
+    def test_12_stream_explicit_cloud_selection_wins_when_task_routing_enabled(self):
+        self.add_openai()
+        AISettings.objects.update_or_create(user=self.user, defaults={
+            "preferred_provider": "ollama",
+            "task_routing_policies": {
+                "chat": {
+                    "enabled": True,
+                    "primary_provider": "ollama",
+                    "allowed_providers": ["ollama", "openai"],
+                    "model_overrides": {"openai": "policy-model"},
+                    "fallback_providers": [],
+                }
+            },
+        })
+        r, body = self.stream(
+            provider="openai",
+            model="gpt-4o-mini",
+            use_task_routing=True,
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("hi from openai", body)
+        self.assertIn(("/v1/chat/completions", "gpt-4o-mini"),
+                      FakeProviders.hits)
+        self.assertFalse(
+            any(path == "/api/chat" for path, _ in FakeProviders.hits))
+
     def test_10_stream_fallback_does_not_demote_primary(self):
         from ai.models import AIConversation
         self.add_openai()
-        AISettings.objects.update_or_create(user=self.user, defaults={"preferred_provider": "ollama"})
+        AISettings.objects.update_or_create(
+            user=self.user, defaults={"preferred_provider": "ollama"})
         FakeProviders.ollama = "500"
         r, body = self.stream()
         self.assertEqual(r.status_code, 200)
         self.assertIn("hi from openai", body, body[:600])
         conv = AIConversation.objects.filter(user=self.user).latest("id")
-        self.assertEqual(conv.provider, "ollama", "stream fallback must not overwrite the selected primary")
+        self.assertEqual(conv.provider, "ollama",
+                         "stream fallback must not overwrite the selected primary")

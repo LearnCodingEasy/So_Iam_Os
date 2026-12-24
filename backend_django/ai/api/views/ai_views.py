@@ -54,8 +54,7 @@ class AIChatView(APIView):
                 metadata={
                     "source_app": "ai",
                     "source_action": "chat_api",
-                    "explicit_provider_override": bool(data.get("provider"))
-                    and not data.get("use_task_routing", False),
+                    "explicit_provider_override": bool(data.get("provider")),
                     "use_task_routing": bool(data.get("use_task_routing", False)),
                 },
             )
@@ -1025,8 +1024,7 @@ class AIChatStreamView(APIView):
                         provider=selected_provider or "",
                         model=selected_model,
                         task_type=data.get("task_type", "chat"),
-                        metadata={"requested_provider": selected_provider or "", "source_app": "ai", "source_action": "chat_stream", "explicit_provider_override": bool(
-                            data.get("provider")) and not data.get("use_task_routing", False), "use_task_routing": bool(data.get("use_task_routing", False))},
+                        metadata={"requested_provider": selected_provider or "", "source_app": "ai", "source_action": "chat_stream", "explicit_provider_override": bool(data.get("provider")), "use_task_routing": bool(data.get("use_task_routing", False))},
                         idempotency_key=idempotency_key,
                     )
                 except Exception:
@@ -1043,7 +1041,7 @@ class AIChatStreamView(APIView):
                     max_tokens=data.get("max_tokens"),
                     task_type=data.get("task_type", "chat"),
                     metadata={"source_app": "ai", "source_action": "chat_stream",
-                              "explicit_provider_override": bool(data.get("provider")) and not data.get("use_task_routing", False),
+                              "explicit_provider_override": bool(data.get("provider")),
                               "use_task_routing": bool(data.get("use_task_routing", False))},
                     fallback_enabled=settings_obj.fallback_enabled,
                     timeout_seconds=settings_obj.timeout_seconds,

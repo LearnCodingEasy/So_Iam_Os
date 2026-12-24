@@ -27,7 +27,8 @@ class AgentSelector:
     def select(*, user: Any, message: str = "", provider: str | None = None,
                model: str | None = None, task_type: str = "chat") -> AgentSelection:
         task_type = normalize_task_type(task_type)
-        configured = str(getattr(settings, "AI_DEFAULT_PROVIDER", "ollama") or "ollama").strip().lower()
+        configured = str(getattr(settings, "AI_DEFAULT_PROVIDER",
+                         "ollama") or "ollama").strip().lower()
         requested_model = (model or "").strip()
         preferred_model = ""
         policy = {}
@@ -37,7 +38,8 @@ class AgentSelector:
         if user is not None and getattr(user, "is_authenticated", False):
             prefs = AISettings.objects.filter(user=user).first()
             if prefs:
-                configured = (prefs.preferred_provider or configured).strip().lower()
+                configured = (
+                    prefs.preferred_provider or configured).strip().lower()
                 preferred_model = str(prefs.preferred_model or "").strip()
                 fallback_enabled = bool(prefs.fallback_enabled)
                 policy = (prefs.task_routing_policies or {}).get(task_type, {})
@@ -54,9 +56,11 @@ class AgentSelector:
             else ALLOWED_PROVIDERS
         )
         if not isinstance(configured_allowed, (list, tuple, set, frozenset)):
-            raise ValueError(f"Invalid allowed-provider policy for task '{task_type}'.")
+            raise ValueError(
+                f"Invalid allowed-provider policy for task '{task_type}'.")
         if any(not isinstance(item, str) for item in configured_allowed):
-            raise ValueError(f"Invalid allowed-provider policy for task '{task_type}'.")
+            raise ValueError(
+                f"Invalid allowed-provider policy for task '{task_type}'.")
         allowed = {item.strip().lower() for item in configured_allowed}
         allowed &= ALLOWED_PROVIDERS
         primary = policy.get("primary_provider") or configured
@@ -66,18 +70,23 @@ class AgentSelector:
         if selected not in ALLOWED_PROVIDERS:
             raise ValueError(f"Unsupported AI provider: {selected}")
         if selected not in allowed:
-            raise ValueError(f"Provider '{selected}' is not allowed for task '{task_type}'.")
+            raise ValueError(
+                f"Provider '{selected}' is not allowed for task '{task_type}'.")
 
         model_overrides = policy.get("model_overrides") or {}
         if not isinstance(model_overrides, dict):
-            raise ValueError(f"Invalid model override policy for task '{task_type}'.")
+            raise ValueError(
+                f"Invalid model override policy for task '{task_type}'.")
         # A global/conversation model belongs to its provider. Do not silently
         # send it to a task-specific provider unless the user explicitly chose
         # that provider/model or the task policy defines a model override.
-        if selected in model_overrides:
-            selected_model = str(model_overrides[selected] or "").strip()
-        elif requested:
+        # An explicitly supplied model belongs to the provider selected by the
+        # request and must win over task-policy defaults. Policy overrides are
+        # defaults only when the request did not specify a model.
+        if requested_model:
             selected_model = requested_model
+        elif selected in model_overrides:
+            selected_model = str(model_overrides[selected] or "").strip()
         elif selected == configured:
             selected_model = preferred_model or requested_model
         else:
@@ -86,7 +95,8 @@ class AgentSelector:
         configured_fallbacks = policy.get("fallback_providers", [])
         # Fallbacks are ordered by policy; unordered sets are not accepted.
         if not isinstance(configured_fallbacks, (list, tuple)):
-            raise ValueError(f"Invalid fallback-provider policy for task '{task_type}'.")
+            raise ValueError(
+                f"Invalid fallback-provider policy for task '{task_type}'.")
         if fallback_enabled and policy.get("enabled", True):
             for candidate in configured_fallbacks:
                 candidate = str(candidate).strip().lower()
