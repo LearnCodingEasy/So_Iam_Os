@@ -63,7 +63,12 @@
           text
           @click="$emit('update:visible', false)"
         />
-        <prime_button label="اعتماد الحقول المقترحة" icon="pi pi-check" @click="$emit('approve')" />
+        <prime_button
+          label="اعتماد الحقول المقترحة"
+          icon="pi pi-check"
+          :loading="approving"
+          @click="$emit('approve')"
+        />
       </div>
     </div>
   </prime_dialog>
@@ -73,7 +78,8 @@
 defineProps({
   visible: { type: Boolean, default: false },
   proposal: { type: [Object, null], default: null },
+  approving: { type: Boolean, default: false },
 })
 
 defineEmits(['update:visible', 'approve'])
-</script> 
+</script>

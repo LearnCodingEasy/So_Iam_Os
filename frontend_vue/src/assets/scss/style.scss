@@ -7,6 +7,9 @@
 // HomeView
 @use 'Shared/HomeView';
 
+@use 'ideas/IdeasView';
+@use 'Goals/index.scss';
+
 @use 'AI/AIChat';
 @use 'Automation/Automation';
 @use 'Codex/Codex';

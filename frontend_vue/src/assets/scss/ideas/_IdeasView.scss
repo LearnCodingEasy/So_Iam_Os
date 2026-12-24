@@ -1,0 +1,132 @@
+.ideas-page {
+  display: grid;
+  gap: 1.25rem;
+  padding: clamp(1rem, 2vw, 2rem);
+  color: var(--p-text-color);
+}
+.ideas-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.ideas-header h1 {
+  margin: 0.35rem 0;
+  font-size: clamp(1.7rem, 3vw, 2.4rem);
+}
+.ideas-header p {
+  margin: 0;
+  color: var(--p-text-muted-color);
+  max-width: 760px;
+}
+.ideas-eyebrow {
+  color: var(--p-primary-color);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.ideas-toolbar {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.ideas-toolbar > * {
+  min-width: 180px;
+}
+.ideas-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.ideas-summary > div {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1rem;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 14px;
+  background: var(--p-content-background);
+}
+.ideas-summary span,
+.idea-description {
+  color: var(--p-text-muted-color);
+  font-size: 0.82rem;
+}
+.ideas-summary strong {
+  font-size: 1.5rem;
+}
+.idea-description {
+  display: block;
+  margin-top: 0.25rem;
+  max-width: 420px;
+}
+.idea-tags {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  margin-top: 0.4rem;
+}
+.idea-tags span {
+  padding: 0.15rem 0.45rem;
+  border-radius: 20px;
+  background: var(--p-surface-100);
+  font-size: 0.72rem;
+}
+.idea-actions {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.ideas-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1rem;
+  color: var(--p-text-muted-color);
+}
+.ideas-empty i {
+  font-size: 2rem;
+}
+.idea-form {
+  display: grid;
+  gap: 1rem;
+}
+.idea-form label {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+.idea-form label > * {
+  width: 100%;
+}
+.idea-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+.idea-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.proposal-content pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0.8rem;
+  border-radius: 10px;
+  background: var(--p-surface-100);
+}
+.proposal-note {
+  color: var(--p-text-muted-color);
+  font-size: 0.9rem;
+}
+@media (max-width: 680px) {
+  .ideas-summary,
+  .idea-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .ideas-header {
+    align-items: stretch;
+  }
+}

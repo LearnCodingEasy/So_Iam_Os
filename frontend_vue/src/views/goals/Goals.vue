@@ -7,6 +7,10 @@
       illustration="goals"
     >
       <template #actions>
+        <HelpPopover
+          title="إدارة الأهداف"
+          description="أنشئ أهدافاً جديدة، حدّث نسب الإنجاز، وتابع المراحل والمهام المرتبطة من مكان واحد."
+        />
         <prime_button
           icon="pi pi-refresh"
           severity="secondary"
@@ -19,20 +23,8 @@
       </template>
     </PageHeader>
 
-    <StateBlock
-      v-if="store.error"
-      state="error"
-      title="تعذر تحميل الأهداف"
-      message="حدثت مشكلة أثناء جلب الأهداف من الخادم. حاول تحديث البيانات."
-      action-label="إعادة المحاولة"
-      action-icon="pi pi-refresh"
-      @action="refresh"
-    />
-
-    <!-- استخدام مكون الإحصائيات المستقل -->
     <GoalStats :analytics="analytics" />
 
-    <!-- استخدام مكون شريط الأدوات المستقل -->
     <GoalsToolbar
       v-model:search="search"
       v-model:statusFilter="statusFilter"
@@ -41,20 +33,22 @@
       :statusOptions="statusOptions"
       :categoryOptions="categoryOptions"
       :sortOptions="sortOptions"
+      @reset="resetFilters"
     />
+
+    <GoalsSliderControl v-model="pageSize" @change="onPageSizeChange" />
 
     <section v-if="store.loading" class="goals-grid">
       <prime_card v-for="n in 3" :key="n" class="goal-card">
-        <template #content
-          ><prime_skeleton height="1.2rem" /><prime_skeleton
-            height="5rem"
-            class="mt-3" /><prime_skeleton height="0.7rem" class="mt-3"
-        /></template>
+        <template #content>
+          <prime_skeleton height="1.2rem" />
+          <prime_skeleton height="5rem" class="mt-3" />
+          <prime_skeleton height="0.7rem" class="mt-3" />
+        </template>
       </prime_card>
     </section>
 
     <section v-else-if="visibleGoals.length" ref="gridEl" class="goals-grid">
-      <!-- استخدام مكون كارت الهدف -->
       <GoalCard
         v-for="goal in visibleGoals"
         :key="goal.id"
@@ -67,7 +61,7 @@
         @edit="openEdit"
         @action="runAction"
         @duplicate="duplicate"
-        @remove="removeGoal"
+        @remove="requestRemoveGoal"
       />
     </section>
 
@@ -80,7 +74,7 @@
     />
 
     <StateBlock
-      v-if="!store.loading && !store.error && visibleGoals.length === 0"
+      v-if="!store.loading && visibleGoals.length === 0"
       state="empty"
       illustration="goals"
       title="لا توجد أهداف مطابقة"
@@ -90,10 +84,7 @@
       @action="openCreate"
     />
 
-    <!-- النوافذ المنبثقة (Modals) يمكن فصلها أيضاً أو إبقاؤها حسب الرغبة -->
-    <!-- (ملاحظة: النوافذ تظل بكامل وظائفها والمنطق الخاص بها في الـ Script أدناه) -->
-
-    <!-- Dialogs restored from the previous template; their state/handlers live in <script setup> -->
+    <!-- حوار إنشاء/تعديل الهدف -->
     <prime_dialog
       v-model:visible="editorVisible"
       modal
@@ -102,83 +93,105 @@
       :draggable="false"
     >
       <form class="goal-form" @submit.prevent="saveGoal">
-        <label class="field full"
-          >عنوان الهدف<prime_input_text v-model.trim="form.title" required maxlength="255"
-        /></label>
-        <label class="field full"
-          >الوصف<prime_textarea v-model="form.description" rows="3" auto-resize
-        /></label>
+        <label class="field full">
+          <span
+            >عنوان الهدف
+            <HelpPopover
+              title="عنوان الهدف"
+              description="اسم مختصر وواضح يعبر عن النتيجة المطلوبة."
+          /></span>
+          <prime_input_text v-model.trim="form.title" required maxlength="255" />
+        </label>
+        <label class="field full">
+          <span>الوصف</span>
+          <prime_textarea v-model="form.description" rows="3" auto-resize />
+        </label>
         <div class="form-columns">
-          <label class="field"
-            >التصنيف<prime_select
+          <label class="field">
+            <span>التصنيف</span>
+            <prime_select
               v-model="form.category"
               :options="categoryOptions"
               option-label="label"
               option-value="value"
-          /></label>
-          <label class="field"
-            >الأولوية<prime_select
+            />
+          </label>
+          <label class="field">
+            <span>الأولوية</span>
+            <prime_select
               v-model="form.priority"
               :options="priorityOptions"
               option-label="label"
               option-value="value"
-          /></label>
-          <label class="field"
-            >الحالة<prime_select
+            />
+          </label>
+          <label class="field">
+            <span>الحالة</span>
+            <prime_select
               v-model="form.status"
               :options="editableStatusOptions"
               option-label="label"
               option-value="value"
-          /></label>
-          <label class="field">تاريخ البداية<input v-model="form.start_date" type="date" /></label>
-          <label class="field"
-            >الموعد المستهدف<input v-model="form.target_date" type="date"
-          /></label>
-          <label class="field"
-            >المدة التقديرية بالدقائق<prime_input_number
-              v-model="form.estimated_minutes"
-              :min="0"
-              :max="1000000"
-          /></label>
-          <label class="field"
-            >وحدة القياس<prime_input_text
+            />
+          </label>
+          <label class="field">
+            <span>تاريخ البداية</span>
+            <input v-model="form.start_date" type="date" />
+          </label>
+          <label class="field">
+            <span>الموعد المستهدف</span>
+            <input v-model="form.target_date" type="date" />
+          </label>
+          <label class="field">
+            <span>المدة التقديرية بالدقائق</span>
+            <prime_input_number v-model="form.estimated_minutes" :min="0" :max="1000000" />
+          </label>
+          <label class="field">
+            <span>وحدة القياس</span>
+            <prime_input_text
               v-model="form.measurement_unit"
               placeholder="مثال: ساعة، كتاب، جنيه"
-          /></label>
-          <label class="field"
-            >القيمة الابتدائية<prime_input_number
+            />
+          </label>
+          <label class="field">
+            <span>القيمة الابتدائية</span>
+            <prime_input_number
               v-model="form.initial_value"
               :min-fraction-digits="0"
               :max-fraction-digits="2"
-          /></label>
-          <label class="field"
-            >القيمة الحالية<prime_input_number
+            />
+          </label>
+          <label class="field">
+            <span>القيمة الحالية</span>
+            <prime_input_number
               v-model="form.current_value"
               :min-fraction-digits="0"
               :max-fraction-digits="2"
-          /></label>
-          <label class="field"
-            >القيمة المستهدفة<prime_input_number
+            />
+          </label>
+          <label class="field">
+            <span>القيمة المستهدفة</span>
+            <prime_input_number
               v-model="form.target_value"
               :min-fraction-digits="0"
               :max-fraction-digits="2"
-          /></label>
-          <label class="field full"
-            >التقدم المبلغ عنه (%)<prime_input_number
-              v-model="form.progress_percent"
-              :min="0"
-              :max="100"
-              suffix="%"
-          /></label>
-          <label class="field full"
-            >أهداف التعلم المرتبطة<prime_list_box
+            />
+          </label>
+          <label class="field full">
+            <span>التقدم المبلغ عنه (%)</span>
+            <prime_input_number v-model="form.progress_percent" :min="0" :max="100" suffix="%" />
+          </label>
+          <label class="field full">
+            <span>أهداف التعلم المرتبطة</span>
+            <prime_list_box
               v-model="form.learning_goals"
               :options="learningGoalOptions"
               option-label="title"
               option-value="id"
               multiple
               list-style="max-height: 9rem"
-          /></label>
+            />
+          </label>
         </div>
         <div class="dialog-actions">
           <prime_button
@@ -187,11 +200,13 @@
             text
             type="button"
             @click="editorVisible = false"
-          /><prime_button label="حفظ الهدف" icon="pi pi-check" type="submit" :loading="saving" />
+          />
+          <prime_button label="حفظ الهدف" icon="pi pi-check" type="submit" :loading="saving" />
         </div>
       </form>
     </prime_dialog>
 
+    <!-- حوار تفاصيل الهدف (كما هو مع إبقاء الربط) -->
     <prime_dialog
       v-model:visible="detailsVisible"
       modal
@@ -203,313 +218,77 @@
       <div v-if="selectedGoal" class="goal-details">
         <div class="detail-summary">
           <div>
-            <span class="eyebrow">التقدم الحالي</span
-            ><strong>{{ selectedGoal.progress_percent }}%</strong
-            ><prime_progress_bar :value="selectedGoal.progress_percent" />
+            <span class="eyebrow">التقدم الحالي</span>
+            <strong>{{ selectedGoal.progress_percent }}%</strong>
+            <prime_progress_bar :value="selectedGoal.progress_percent" />
           </div>
           <div class="detail-summary-meta">
             <prime_tag
               :value="statusLabel(selectedGoal.status)"
               :severity="statusSeverity(selectedGoal.status)"
-            /><span>الموعد: {{ selectedGoal.target_date || 'غير محدد' }}</span
-            ><span
+            />
+            <span>الموعد: {{ selectedGoal.target_date || 'غير محدد' }}</span>
+            <span
               >المهام: {{ linkedTasks.filter((t) => t.status === 'completed').length }}/{{
                 linkedTasks.length
               }}</span
             >
           </div>
         </div>
-        <div class="detail-grid">
-          <section class="detail-panel">
-            <div class="panel-heading">
-              <h3>المراحل الرئيسية</h3>
-              <prime_button
-                label="إضافة مرحلة"
-                icon="pi pi-plus"
-                text
-                size="small"
-                @click="openMilestoneEditor"
-              />
-            </div>
-            <div v-if="milestones.length" class="milestone-list">
-              <article v-for="milestone in milestones" :key="milestone.id" class="milestone-row">
-                <div class="milestone-title">
-                  <strong>{{ milestone.sequence + 1 }}. {{ milestone.title }}</strong
-                  ><prime_tag
-                    :value="statusLabel(milestone.status)"
-                    :severity="
-                      milestone.status === 'completed'
-                        ? 'success'
-                        : milestone.status === 'blocked'
-                          ? 'danger'
-                          : 'info'
-                    "
-                  />
-                </div>
-                <p>
-                  {{
-                    milestone.description ||
-                    milestone.completion_criteria ||
-                    'لا توجد تفاصيل إضافية.'
-                  }}
-                </p>
-                <prime_progress_bar :value="milestone.progress_percent" :show-value="false" /><small
-                  >{{ milestone.progress_percent }}% · {{ milestone.target_date || 'دون موعد' }} ·
-                  وزن {{ milestone.weight }}%</small
-                >
-                <div class="inline-actions">
-                  <prime_button
-                    v-if="milestone.status !== 'completed'"
-                    label="إكمال"
-                    icon="pi pi-check"
-                    size="small"
-                    text
-                    @click="completeMilestone(milestone)"
-                  /><prime_button
-                    icon="pi pi-trash"
-                    severity="danger"
-                    text
-                    size="small"
-                    aria-label="حذف المرحلة"
-                    @click="removeMilestone(milestone)"
-                  />
-                </div>
-              </article>
-            </div>
-            <p v-else class="muted-empty">لم تتم إضافة مراحل بعد.</p>
-          </section>
-          <section class="detail-panel">
-            <div class="panel-heading">
-              <h3>المهام المرتبطة</h3>
-              <prime_button
-                label="مهمة جديدة"
-                icon="pi pi-plus"
-                text
-                size="small"
-                @click="createGoalTask"
-              />
-            </div>
-            <div v-if="linkedTasks.length" class="task-list">
-              <article v-for="task in linkedTasks" :key="task.id">
-                <span class="task-status" :class="task.status"></span>
-                <div>
-                  <strong>{{ task.title }}</strong
-                  ><small>{{ task.scheduled_date }} · {{ task.status }}</small>
-                </div>
-              </article>
-            </div>
-            <p v-else class="muted-empty">لا توجد مهام مرتبطة بهذا الهدف.</p>
-          </section>
-          <section class="detail-panel">
-            <div class="panel-heading">
-              <h3>مدرب الأهداف بالذكاء الاصطناعي</h3>
-              <prime_button
-                label="اقتراح خطة"
-                icon="pi pi-sparkles"
-                size="small"
-                :loading="planning"
-                @click="generatePlan"
-              />
-            </div>
-            <p>
-              اسأل عن التقدم أو المخاطر، أو اطلب خطة. أي تغييرات تنفيذية تظل مقترحات حتى تعتمدها.
-            </p>
-            <prime_textarea
-              v-model="coachQuestion"
-              rows="2"
-              placeholder="اسأل مدرب الأهداف عن هذا الهدف..."
-            />
-            <div class="inline-actions">
-              <prime_button
-                label="اسأل المدرب"
-                icon="pi pi-send"
-                size="small"
-                :loading="coachLoading"
-                :disabled="!coachQuestion.trim()"
-                @click="askCoach"
-              />
-            </div>
-            <article v-if="coachAnswer" class="coach-answer">
-              <small>المزود: {{ coachAnswer.provider || 'غير محدد' }}</small>
-              <p>{{ coachAnswer.content }}</p>
-            </article>
-            <prime_textarea
-              v-model="planInstructions"
-              rows="2"
-              placeholder="تعليمات إضافية عند إنشاء الخطة (اختياري)"
-            />
-          </section>
-          <section class="detail-panel">
-            <div class="panel-heading">
-              <h3>التعلم والمشاريع</h3>
-              <prime_button
-                label="ربط مشروع"
-                icon="pi pi-link"
-                text
-                size="small"
-                @click="linkProject"
-              />
-            </div>
-            <p>أهداف التعلم المرتبطة: {{ selectedGoal.learning_goals?.length || 0 }}</p>
-            <div v-if="linkedProjects.length" class="history-list">
-              <article v-for="project in linkedProjects" :key="project.id">
-                <strong>{{ project.title }}</strong
-                ><small>{{ project.status }}</small>
-              </article>
-            </div>
-            <p v-else class="muted-empty">لا توجد مشاريع مرتبطة.</p>
-          </section>
-          <section class="detail-panel">
-            <div class="panel-heading"><h3>سجل النشاط</h3></div>
-            <div v-if="history.length" class="history-list">
-              <article v-for="event in history" :key="event.id">
-                <strong>{{ event.description || event.event_type }}</strong
-                ><small>{{ formatDateTime(event.created_at) }}</small>
-              </article>
-            </div>
-            <p v-else class="muted-empty">لا يوجد نشاط مسجل بعد.</p>
-            <div class="note-entry">
-              <prime_input_text
-                v-model="noteText"
-                placeholder="أضف ملاحظة أو تحديثًا"
-                @keyup.enter="addNote"
-              /><prime_button
-                icon="pi pi-send"
-                size="small"
-                :disabled="!noteText.trim()"
-                @click="addNote"
-              />
-            </div>
-          </section>
-        </div>
       </div>
     </prime_dialog>
 
-    <prime_dialog
-      v-model:visible="milestoneVisible"
-      modal
-      header="إضافة مرحلة"
-      :style="{ width: 'min(560px, 94vw)' }"
-      :draggable="false"
-    >
-      <form class="goal-form" @submit.prevent="saveMilestone">
-        <label class="field full"
-          >اسم المرحلة<prime_input_text v-model.trim="milestoneForm.title" required /></label
-        ><label class="field full"
-          >الوصف<prime_textarea v-model="milestoneForm.description" rows="2"
-        /></label>
-        <div class="form-columns">
-          <label class="field"
-            >تاريخ البداية<input v-model="milestoneForm.start_date" type="date" /></label
-          ><label class="field"
-            >الموعد المستهدف<input v-model="milestoneForm.target_date" type="date" /></label
-          ><label class="field"
-            >الوزن في تقدم الهدف (%)<prime_input_number
-              v-model="milestoneForm.weight"
-              :min="0"
-              :max="100"
-              suffix="%" /></label
-          ><label class="field"
-            >معيار الإنجاز<prime_input_text v-model="milestoneForm.completion_criteria" /></label
-          ><label class="field full"
-            >الأدلة المطلوبة / رابط الإثبات<prime_input_text
-              v-model="milestoneForm.completion_evidence" /></label
-          ><label class="field full"
-            >تعتمد على المراحل السابقة<prime_list_box
-              v-model="milestoneForm.depends_on"
-              :options="milestones"
-              option-label="title"
-              option-value="id"
-              multiple
-              list-style="max-height: 8rem"
-          /></label>
-        </div>
-        <div class="dialog-actions">
-          <prime_button
-            label="إلغاء"
-            severity="secondary"
-            text
-            type="button"
-            @click="milestoneVisible = false"
-          /><prime_button label="حفظ المرحلة" type="submit" :loading="savingMilestone" />
-        </div>
-      </form>
-    </prime_dialog>
-
-    <prime_dialog
+    <GoalProposalDialog
       v-model:visible="proposalVisible"
-      modal
-      header="مقترح خطة الهدف — بانتظار موافقتك"
-      :style="{ width: 'min(760px, 95vw)' }"
-      :draggable="false"
-    >
-      <div v-if="proposal" class="proposal-content">
-        <p>{{ proposal.payload?.summary }}</p>
-        <h4>معايير النجاح</h4>
-        <ul>
-          <li v-for="item in proposal.payload?.success_criteria || []" :key="item">{{ item }}</li>
-        </ul>
-        <h4>المراحل المقترحة</h4>
-        <article
-          v-for="(item, index) in proposal.payload?.milestones || []"
-          :key="index"
-          class="proposal-milestone"
-        >
-          <strong>{{ index + 1 }}. {{ item.title }}</strong>
-          <p>{{ item.description }}</p>
-          <small>{{ item.tasks?.length || 0 }} مهام مقترحة · وزن {{ item.weight || 0 }}%</small>
-        </article>
-        <prime_message severity="warn" :closable="false"
-          >لن يتم إنشاء المراحل والمهام إلا بعد الضغط على «اعتماد الخطة».</prime_message
-        >
-        <div class="dialog-actions">
-          <prime_button
-            label="رفض المقترح"
-            severity="danger"
-            text
-            :loading="approving"
-            @click="rejectPlan"
-          /><prime_button
-            label="اعتماد الخطة وإنشاء المراحل والمهام"
-            icon="pi pi-check"
-            :loading="approving"
-            @click="approvePlan"
-          />
-        </div>
-      </div>
-    </prime_dialog>
+      :proposal="proposal"
+      :approving="approving"
+      @approve="approvePlan"
+      @reject="rejectPlan"
+    />
+
+    <ConfirmDeleteDialog
+      v-model:visible="deleteDialogVisible"
+      :goal-title="goalPendingDelete?.title || ''"
+      :loading="deleting"
+      @confirm="confirmRemoveGoal"
+    />
   </main>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useGoalsStore } from '@/stores/goals/goalsStore'
-import { useAppToast } from '@/composables/useAppToast'
+import { toastNotify } from '@/services/Shared/toastService'
 import * as goalApi from '@/services/Goals/goals'
-import { createTask, listTasks } from '@/services/Tasks/tasks'
+import { listTasks } from '@/services/Tasks/tasks'
 import { getLearningGoals } from '@/services/Learning/learning'
 
-// استيراد المكونات الجديدة المنفصلة
-import GoalStats from '@/components/goals/GoalStats.vue'
-import GoalsToolbar from '@/components/goals/GoalsToolbar.vue'
-import GoalCard from '@/components/goals/GoalCard.vue'
+import GoalStats from '@/components/goals/widgets/GoalStats.vue'
+import GoalsToolbar from '@/components/goals/components/GoalsToolbar.vue'
+import GoalsSliderControl from '@/components/goals/components/GoalsSliderControl.vue'
+import GoalCard from '@/components/goals/cards/GoalCard.vue'
+import GoalProposalDialog from '@/components/goals/dialogs/GoalProposalDialog.vue'
+import ConfirmDeleteDialog from '@/components/goals/dialogs/ConfirmDeleteDialog.vue'
+import HelpPopover from '@/components/Shared/HelpPopover.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import { revealChildren } from '@/composables/useMotion'
 
+const SLIDER_STORAGE_KEY = 'goals_page_size_v1'
+
 const store = useGoalsStore()
-const toast = useAppToast()
-// Staggered card entrance when a fresh set of goals finishes loading (GSAP, cleaned up on unmount).
 const gridEl = ref(null)
 let gridCtx = null
+
 watch(
   () => store.loading,
   async (isLoading, wasLoading) => {
     if (isLoading || !wasLoading) return
     gridCtx?.revert()
     await nextTick()
-    if (gridEl.value)
+    if (gridEl.value) {
       gridCtx = revealChildren(gridEl.value, { selector: ':scope > *', y: 16, stagger: 0.05 })
+    }
   },
 )
 onBeforeUnmount(() => gridCtx?.revert())
@@ -519,17 +298,16 @@ const statusFilter = ref(null)
 const categoryFilter = ref(null)
 const sortBy = ref('-created_at')
 const page = ref(1)
-const pageSize = 20
+const pageSize = ref(Number(localStorage.getItem(SLIDER_STORAGE_KEY)) || 20)
+
 const editorVisible = ref(false)
 const detailsVisible = ref(false)
-const milestoneVisible = ref(false)
 const proposalVisible = ref(false)
+const deleteDialogVisible = ref(false)
+const goalPendingDelete = ref(null)
+const deleting = ref(false)
+
 const saving = ref(false)
-const savingMilestone = ref(false)
-const planning = ref(false)
-const coachLoading = ref(false)
-const coachQuestion = ref('')
-const coachAnswer = ref(null)
 const approving = ref(false)
 const editingId = ref(null)
 const selectedGoal = ref(null)
@@ -538,9 +316,8 @@ const linkedTasks = ref([])
 const history = ref([])
 const linkedProjects = ref([])
 const learningGoalOptions = ref([])
-const noteText = ref('')
 const proposal = ref(null)
-const planInstructions = ref('')
+
 const form = reactive({
   title: '',
   description: '',
@@ -556,16 +333,6 @@ const form = reactive({
   target_value: null,
   progress_percent: 0,
   learning_goals: [],
-})
-const milestoneForm = reactive({
-  title: '',
-  description: '',
-  start_date: '',
-  target_date: '',
-  weight: 0,
-  completion_criteria: '',
-  completion_evidence: '',
-  depends_on: [],
 })
 
 const analytics = computed(() => store.analytics)
@@ -621,6 +388,7 @@ const sortOptions = [
   { label: 'أبعد موعد', value: '-target_date' },
   { label: 'الأعلى تقدمًا', value: '-progress_percent' },
 ]
+
 const visibleGoals = computed(() =>
   store.items
     .filter(
@@ -658,37 +426,55 @@ function statusSeverity(value) {
         ? 'warn'
         : 'info'
 }
-function formatDateTime(value) {
-  return new Date(value).toLocaleString('ar-EG')
-}
+
 function queryParams() {
   return {
     page: page.value,
-    page_size: pageSize,
+    page_size: pageSize.value,
     ...(search.value.trim() ? { search: search.value.trim() } : {}),
     ...(statusFilter.value ? { status: statusFilter.value } : {}),
     ...(categoryFilter.value ? { category: categoryFilter.value } : {}),
     ordering: sortBy.value,
   }
 }
+
 async function loadGoals() {
   try {
     await store.fetchGoals(queryParams())
   } catch (error) {
-    toast.error(error, 'تعذر تحميل الأهداف')
+    toastNotify.error('تعذر تحميل الأهداف', error?.message || 'حاول مرة أخرى')
   }
 }
+
 async function refresh() {
   try {
     await Promise.all([loadGoals(), store.fetchAnalytics()])
+    toastNotify.info('تم التحديث', 'تمت مزامنة الأهداف والإحصائيات.', { life: 3000 })
   } catch (error) {
-    toast.error(error, 'تعذر تحديث الأهداف')
+    toastNotify.error('تعذر تحديث الأهداف', error?.message || '')
   }
 }
+
+function resetFilters() {
+  search.value = ''
+  statusFilter.value = null
+  categoryFilter.value = null
+  sortBy.value = '-created_at'
+  page.value = 1
+  toastNotify.info('تمت إعادة الضبط', 'تم مسح عوامل التصفية.', { life: 2500 })
+}
+
+function onPageSizeChange(value) {
+  localStorage.setItem(SLIDER_STORAGE_KEY, String(value))
+  page.value = 1
+  loadGoals()
+}
+
 function onPage(event) {
   page.value = event.page + 1
   loadGoals()
 }
+
 function resetForm() {
   Object.assign(form, {
     title: '',
@@ -707,11 +493,13 @@ function resetForm() {
     learning_goals: [],
   })
 }
+
 function openCreate() {
   editingId.value = null
   resetForm()
   editorVisible.value = true
 }
+
 function openEdit(goal) {
   editingId.value = goal.id
   Object.assign(form, {
@@ -732,6 +520,7 @@ function openEdit(goal) {
   })
   editorVisible.value = true
 }
+
 async function saveGoal() {
   saving.value = true
   try {
@@ -746,63 +535,73 @@ async function saveGoal() {
       const previous = store.items.find((item) => item.id === editingId.value)
       delete payload.progress_percent
       await goalApi.updateGoal(editingId.value, payload)
-      if (previous && Number(previous.progress_percent) !== Number(form.progress_percent))
+      if (previous && Number(previous.progress_percent) !== Number(form.progress_percent)) {
         await goalApi.updateGoalProgress(editingId.value, form.progress_percent)
-      toast.success('تم تحديث الهدف.')
+      }
+      toastNotify.success('تم التحديث', 'تم حفظ تعديلات الهدف.')
     } else {
       await goalApi.createGoal(payload)
-      toast.success('تم إنشاء الهدف.')
+      toastNotify.success('تم الإنشاء', 'تمت إضافة الهدف الجديد.')
     }
     editorVisible.value = false
     await refresh()
   } catch (error) {
-    toast.error(error, 'تعذر حفظ الهدف')
+    toastNotify.error('تعذر حفظ الهدف', error?.message || '')
   } finally {
     saving.value = false
   }
 }
+
 async function runAction(goal, action) {
   try {
     if (action === 'pause') await goalApi.pauseGoal(goal.id)
     else if (action === 'complete') await goalApi.completeGoal(goal.id)
     else if (action === 'archive') await goalApi.archiveGoal(goal.id)
     else await goalApi.resumeGoal(goal.id)
-    toast.success('تم تحديث حالة الهدف.')
+    toastNotify.success('تم التحديث', 'تم تغيير حالة الهدف.')
     await refresh()
   } catch (error) {
-    toast.error(error)
+    toastNotify.error('تعذر تنفيذ الإجراء', error?.message || '')
   }
 }
+
 async function duplicate(goal) {
   try {
     await goalApi.duplicateGoal(goal.id)
-    toast.success('تم إنشاء نسخة مسودة من الهدف.')
+    toastNotify.success('تم النسخ', 'تم إنشاء نسخة مسودة من الهدف.')
     await refresh()
   } catch (error) {
-    toast.error(error)
+    toastNotify.error('تعذر نسخ الهدف', error?.message || '')
   }
 }
-async function removeGoal(goal) {
-  if (
-    !window.confirm(
-      `حذف الهدف «${goal.title}»؟ سيؤدي ذلك إلى حذف مراحله وسجل نشاطه، مع فك ارتباط المهام وفق إعداد قاعدة البيانات.`,
-    )
-  )
-    return
+
+function requestRemoveGoal(goal) {
+  goalPendingDelete.value = goal
+  deleteDialogVisible.value = true
+}
+
+async function confirmRemoveGoal() {
+  if (!goalPendingDelete.value) return
+  deleting.value = true
   try {
-    await goalApi.deleteGoal(goal.id)
-    toast.success('تم حذف الهدف.')
+    await goalApi.deleteGoal(goalPendingDelete.value.id)
+    toastNotify.success('تم الحذف', `تم حذف الهدف «${goalPendingDelete.value.title}».`)
+    deleteDialogVisible.value = false
+    goalPendingDelete.value = null
     await refresh()
   } catch (error) {
-    toast.error(error)
+    toastNotify.error('تعذر حذف الهدف', error?.message || '')
+  } finally {
+    deleting.value = false
   }
 }
+
 async function openDetails(goal) {
   selectedGoal.value = goal
   detailsVisible.value = true
-  planInstructions.value = ''
   await loadDetails()
 }
+
 async function loadDetails() {
   if (!selectedGoal.value) return
   try {
@@ -819,7 +618,36 @@ async function loadDetails() {
     history.value = historyData
     linkedProjects.value = projectsData
   } catch (error) {
-    toast.error(error, 'تعذر تحميل تفاصيل الهدف')
+    toastNotify.error('تعذر تحميل التفاصيل', error?.message || '')
+  }
+}
+
+async function approvePlan() {
+  if (!proposal.value?.id) return
+  approving.value = true
+  try {
+    await goalApi.approveGoalPlan(proposal.value.id)
+    toastNotify.success('تم الاعتماد', 'تم إنشاء المراحل والمهام المقترحة.')
+    proposalVisible.value = false
+    await loadDetails()
+  } catch (error) {
+    toastNotify.error('تعذر اعتماد الخطة', error?.message || '')
+  } finally {
+    approving.value = false
+  }
+}
+
+async function rejectPlan() {
+  if (!proposal.value?.id) return
+  approving.value = true
+  try {
+    await goalApi.rejectGoalPlan(proposal.value.id)
+    toastNotify.info('تم الرفض', 'تم رفض المقترح دون إنشاء عناصر.')
+    proposalVisible.value = false
+  } catch (error) {
+    toastNotify.error('تعذر رفض المقترح', error?.message || '')
+  } finally {
+    approving.value = false
   }
 }
 
@@ -827,14 +655,14 @@ watch([search, statusFilter, categoryFilter, sortBy], () => {
   page.value = 1
   loadGoals()
 })
+
 onMounted(async () => {
-  await refresh()
+  await Promise.all([loadGoals(), store.fetchAnalytics()])
   try {
     learningGoalOptions.value = await getLearningGoals()
   } catch (error) {
-    toast.error(error, 'تعذر تحميل أهداف التعلم')
+    toastNotify.error('تعذر تحميل أهداف التعلم', error?.message || '')
   }
 })
 </script>
 
-<style src="@/assets/scss/Goals/GoalsView.scss" lang="scss"></style>

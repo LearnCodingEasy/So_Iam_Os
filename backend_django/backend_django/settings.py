@@ -284,53 +284,81 @@ else:
     CHANNEL_LAYERS = {"default": {
         "BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
+
+# Log
 SO_IAM_OS_DEBUG_CONSOLE = config(
     "SO_IAM_OS_DEBUG_CONSOLE",
     default=True,
     cast=bool,
 )
+
+_DEBUG_HANDLERS = ["console"] + \
+    (["websocket"] if SO_IAM_OS_DEBUG_CONSOLE else [])
+
 LOGGING = {
     "version": 1,
-
     "disable_existing_loggers": False,
-
     "formatters": {
         "debug_console": {
-            "format": (
-                "{asctime} | "
-                "{levelname} | "
-                "{name} | "
-                "{message}"
-            ),
+            "format": "{asctime} | {levelname} | {name} | {message}",
             "style": "{",
         },
     },
-
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "debug_console",
         },
     },
-
     "root": {
-        "handlers": ["console"],
+        "handlers": _DEBUG_HANDLERS,
         "level": "INFO",
+    },
+    "loggers": {
+        "django": {
+            "handlers": _DEBUG_HANDLERS,
+            "level": "WARNING",
+            "propagate": False,
+        },
+        "django.request": {
+            "handlers": _DEBUG_HANDLERS,
+            "level": "ERROR",
+            "propagate": False,
+        },
+        "celery": {
+            "handlers": _DEBUG_HANDLERS,
+            "level": "INFO",
+            "propagate": False,
+        },
+        "daphne": {
+            "handlers": _DEBUG_HANDLERS,
+            "level": "WARNING",
+            "propagate": False,
+        },
     },
 }
 
-
 if SO_IAM_OS_DEBUG_CONSOLE:
-
     LOGGING["handlers"]["websocket"] = {
         "class": "core.debug_console.handlers.WebSocketLogHandler",
         "formatter": "debug_console",
+        "level": "DEBUG",
     }
 
-    LOGGING["root"]["handlers"].append(
-        "websocket"
-    )
-
+    # ربط كل التطبيقات المحلية تلقائياً بنفس الـ WebSocket handler
+    _LOCAL_APPS = [
+        "agents", "ai", "ai_tools_laboratory", "analytics", "architecture",
+        "automation", "challenges", "codex", "core", "crm", "goals", "ideas",
+        "jobs_opportunity", "knowledge", "learning", "marketing", "memory",
+        "notification", "personal_finance", "projects", "revenue", "sales",
+        "scraper", "social", "skills", "tasks", "users_accounts", "websites_bookmark",
+    ]
+    for _app_name in _LOCAL_APPS:
+        LOGGING["loggers"][_app_name] = {
+            "handlers": _DEBUG_HANDLERS,
+            "level": "DEBUG",
+            "propagate": False,
+        }
 #
 AI_DEFAULT_PROVIDER = config(
     "AI_DEFAULT_PROVIDER",
@@ -432,37 +460,37 @@ INSTALLED_APPS = [
     "channels",
     "django_celery_results",
     "django_celery_beat",
-# =============================================
-# 📚 Apps
-# =============================================
-"agents",
-"ai",
-"ai_tools_laboratory",
-"analytics",
-"architecture",
-"automation",
-"challenges",
-"codex",
-"core",
-"crm",
-"goals",
-"ideas",
-"jobs_opportunity",
-"knowledge",
-"learning",
-"marketing",
-"memory",
-"notification",
-"personal_finance",
-"projects",
-"revenue",
-"sales",
-"scraper",
-"social",
-"skills",
-"tasks",
-"users_accounts",
-"websites_bookmark",
+    # =============================================
+    # 📚 Apps
+    # =============================================
+    "agents",
+    "ai",
+    "ai_tools_laboratory",
+    "analytics",
+    "architecture",
+    "automation",
+    "challenges",
+    "codex",
+    "core",
+    "crm",
+    "goals",
+    "ideas",
+    "jobs_opportunity",
+    "knowledge",
+    "learning",
+    "marketing",
+    "memory",
+    "notification",
+    "personal_finance",
+    "projects",
+    "revenue",
+    "sales",
+    "scraper",
+    "social",
+    "skills",
+    "tasks",
+    "users_accounts",
+    "websites_bookmark",
 ]
 
 

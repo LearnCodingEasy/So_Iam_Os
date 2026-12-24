@@ -8,8 +8,10 @@ from channels.layers import get_channel_layer
 
 
 _SECRET_PATTERNS = (
-    (re.compile(r"(?i)(authorization\s*[:=]\s*bearer\s+)[^\s,;]+"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)(\s*[:=]\s*)[^\s,;]+"), r"\1\2[REDACTED]"),
+    (re.compile(
+        r"(?i)(authorization\s*[:=]\s*bearer\s+)[^\s,;]+"), r"\1[REDACTED]"),
+    (re.compile(
+        r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)(\s*[:=]\s*)[^\s,;]+"), r"\1\2[REDACTED]"),
 )
 
 
@@ -44,14 +46,19 @@ class WebSocketLogHandler(logging.Handler):
                 data["exception"] = _safe_message(
                     logging.Formatter().formatException(record.exc_info)
                 )[:12000]
-
+            top_logger = record.name.split(".")[0].upper()
+            source = top_logger if top_logger in {
+                "AI", "AGENTS", "AUTOMATION", "CELERY", "CORE", "TASKS", "PROJECTS", "SQL"
+            } else "DJANGO"
             message = {"type": "send_log", "data": data}
             try:
                 loop = asyncio.get_running_loop()
             except RuntimeError:
-                async_to_sync(channel_layer.group_send)("debug_console", message)
+                async_to_sync(channel_layer.group_send)(
+                    "debug_console", message)
             else:
-                loop.create_task(channel_layer.group_send("debug_console", message))
+                loop.create_task(channel_layer.group_send(
+                    "debug_console", message))
         except Exception:
             # Observability must never interrupt the request being observed.
             self.handleError(record)

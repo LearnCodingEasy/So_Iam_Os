@@ -11,7 +11,7 @@
         striped-rows
       >
         <template #empty>
-          <div class="ideas-empty flex flex-col items-center gap-2 py-12 text-surface-500">
+          <div class="flex flex-col items-center gap-2 py-12 text-surface-500">
             <i class="pi pi-lightbulb text-3xl opacity-60" />
             <strong class="text-surface-800 dark:text-surface-200">لا توجد أفكار مطابقة</strong>
             <span class="text-xs">ابدأ بإضافة فكرة جديدة أو عدّل معايير البحث.</span>
@@ -66,7 +66,7 @@
                 text
                 rounded
                 aria-label="تعديل"
-                v-tooltip.top="'تعديل'"
+                :disabled="busyId === data.id"
                 @click="$emit('edit', data)"
               />
               <prime_button
@@ -75,9 +75,8 @@
                 rounded
                 severity="help"
                 aria-label="تحليل بالذكاء الاصطناعي"
-                v-tooltip.top="'تحليل AI'"
                 :loading="busyId === data.id"
-                :disabled="data.status === 'archived'"
+                :disabled="busyId === data.id || data.status === 'archived'"
                 @click="$emit('analyze', data)"
               />
               <prime_button
@@ -86,8 +85,7 @@
                 rounded
                 severity="success"
                 aria-label="تحويل إلى هدف"
-                v-tooltip.top="'تحويل إلى هدف'"
-                :disabled="Boolean(data.goal) || data.status === 'archived'"
+                :disabled="busyId === data.id || Boolean(data.goal) || data.status === 'archived'"
                 @click="$emit('convert-goal', data)"
               />
               <prime_button
@@ -96,8 +94,12 @@
                 rounded
                 severity="info"
                 aria-label="إنشاء مشروع"
-                v-tooltip.top="'إنشاء مشروع'"
-                :disabled="!data.goal || Boolean(data.project) || data.status === 'archived'"
+                :disabled="
+                  busyId === data.id ||
+                  !data.goal ||
+                  Boolean(data.project) ||
+                  data.status === 'archived'
+                "
                 @click="$emit('create-project', data)"
               />
               <prime_button
@@ -106,8 +108,7 @@
                 rounded
                 severity="help"
                 aria-label="إنشاء مسودة محتوى"
-                v-tooltip.top="'مسودة محتوى'"
-                :disabled="data.status === 'archived'"
+                :disabled="busyId === data.id || data.status === 'archived'"
                 @click="$emit('create-content', data)"
               />
               <prime_button
@@ -117,7 +118,7 @@
                 rounded
                 severity="success"
                 aria-label="استعادة"
-                v-tooltip.top="'استعادة'"
+                :disabled="busyId === data.id"
                 @click="$emit('restore', data)"
               />
               <prime_button
@@ -127,7 +128,7 @@
                 rounded
                 severity="secondary"
                 aria-label="أرشفة"
-                v-tooltip.top="'أرشفة'"
+                :disabled="busyId === data.id"
                 @click="$emit('archive', data)"
               />
             </div>

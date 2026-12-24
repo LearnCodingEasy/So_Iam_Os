@@ -176,7 +176,9 @@ const addLog = (entry) => {
     metaBadge: extractMetaBadge(entry.payload),
     searchableText:
       `${entry.message || ''} ${normalizedSource} ${formattedPayload || ''}`.toLowerCase(),
-    isBackend: ['AI', 'DJANGO', 'SQL', 'CELERY', 'BACKEND'].includes(normalizedSource),
+    isBackend:
+  entry.payload?.type === 'log' ||
+  ['AI', 'DJANGO', 'SQL', 'CELERY', 'BACKEND', 'AGENTS', 'AUTOMATION', 'CORE', 'TASKS', 'PROJECTS'].includes(normalizedSource),,
   }
 
   logs.value.push(newEntry)

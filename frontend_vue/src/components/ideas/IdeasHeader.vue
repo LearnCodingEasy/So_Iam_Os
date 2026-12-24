@@ -1,10 +1,10 @@
 <template>
   <header
-    class="ideas-header flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-5 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-950 shadow-2xs"
+    class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-5 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-950 shadow-2xs"
   >
     <div class="space-y-1">
       <span
-        class="ideas-eyebrow text-xs font-bold tracking-widest text-primary-600 dark:text-primary-400 uppercase"
+        class="text-xs font-bold tracking-widest text-primary-600 dark:text-primary-400 uppercase"
       >
         SO_IAM_OS · IDEAS WORKSPACE
       </span>

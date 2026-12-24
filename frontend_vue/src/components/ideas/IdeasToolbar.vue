@@ -1,6 +1,6 @@
 <template>
   <section
-    class="ideas-toolbar flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-950"
+    class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-950"
   >
     <div class="flex flex-wrap items-center gap-2.5 flex-1">
       <prime_input_text
